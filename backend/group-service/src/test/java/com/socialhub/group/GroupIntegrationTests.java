@@ -13,6 +13,7 @@ import com.socialhub.group.domain.JoinRequestStatus;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import java.time.Instant;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -70,9 +71,10 @@ class GroupIntegrationTests {
                 {"name":"Developers Guild","description":"A group for developers","visibility":"PUBLIC"}
                 """;
         MvcResult createResult = mockMvc.perform(post("/api/v1/groups")
-                        .with(jwt().jwt(jwt -> jwt.subject(OWNER_SUBJECT)))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(createBody))
+                        .with(jwt().jwt(builder -> builder
+                                .subject(OWNER_SUBJECT)
+                                .issuer("socialhub-auth")
+                                .audience(Set.of("socialhub-api")))))
                 .andExpect(status().isCreated())
                 .andReturn();
         JsonNode createJson = json(createResult);
@@ -82,16 +84,29 @@ class GroupIntegrationTests {
 
         // List my groups — should include the created group.
         MvcResult listResult = mockMvc.perform(get("/api/v1/groups")
-                        .with(jwt().jwt(jwt -> jwt.subject(OWNER_SUBJECT))))
+                        .with(jwt().jwt(builder -> builder
+                                .subject(OWNER_SUBJECT)
+                                .issuer("socialhub-auth")
+                                .audience(Set.of("socialhub-api")))))
                 .andExpect(status().isOk())
                 .andReturn();
         JsonNode listJson = json(listResult);
         assertThat(listJson.isArray()).isTrue();
-        assertThat(listJson.findAny(g -> g.get("id").asText().equals(groupId))).isNotNull();
+        boolean found = false;
+        for (var node : listJson) {
+            if (node.get("id").asText().equals(groupId)) {
+                found = true;
+                break;
+            }
+        }
+        assertThat(found).isTrue();
 
         // Get the group.
         mockMvc.perform(get("/api/v1/groups/{groupId}", groupId)
-                        .with(jwt().jwt(jwt -> jwt.subject(OWNER_SUBJECT))))
+                        .with(jwt().jwt(builder -> builder
+                                .subject(OWNER_SUBJECT)
+                                .issuer("socialhub-auth")
+                                .audience(Set.of("socialhub-api")))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(groupId));
 
@@ -100,7 +115,10 @@ class GroupIntegrationTests {
                 {"name":"Dev Guild Updated","description":"Updated description","visibility":"PRIVATE"}
                 """;
         mockMvc.perform(patch("/api/v1/groups/{groupId}", groupId)
-                        .with(jwt().jwt(jwt -> jwt.subject(OWNER_SUBJECT)))
+                        .with(jwt().jwt(builder -> builder
+                                .subject(OWNER_SUBJECT)
+                                .issuer("socialhub-auth")
+                                .audience(Set.of("socialhub-api"))))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(updateBody))
                 .andExpect(status().isOk())
@@ -108,22 +126,38 @@ class GroupIntegrationTests {
 
         // List members — owner should be the only member with OWNER role.
         MvcResult membersResult = mockMvc.perform(get("/api/v1/groups/{groupId}/members")
-                        .with(jwt().jwt(jwt -> jwt.subject(OWNER_SUBJECT))))
+                        .with(jwt().jwt(builder -> builder
+                                .subject(OWNER_SUBJECT)
+                                .issuer("socialhub-auth")
+                                .audience(Set.of("socialhub-api")))))
                 .andExpect(status().isOk())
                 .andReturn();
         JsonNode membersJson = json(membersResult);
         assertThat(membersJson.isArray()).isTrue();
-        assertThat(membersJson.findAny(m -> m.get("userId").asText().equals(OWNER_SUBJECT)
-                && m.get("role").asText().equals("OWNER"))).isNotNull();
+        boolean memberFound = false;
+        for (var node : membersJson) {
+            if (node.get("userId").asText().equals(OWNER_SUBJECT)
+                    && node.get("role").asText().equals("OWNER")) {
+                memberFound = true;
+                break;
+            }
+        }
+        assertThat(memberFound).isTrue();
 
         // Delete the group.
         mockMvc.perform(delete("/api/v1/groups/{groupId}", groupId)
-                        .with(jwt().jwt(jwt -> jwt.subject(OWNER_SUBJECT))))
+                        .with(jwt().jwt(builder -> builder
+                                .subject(OWNER_SUBJECT)
+                                .issuer("socialhub-auth")
+                                .audience(Set.of("socialhub-api")))))
                 .andExpect(status().isNoContent());
 
         // Verify deletion — group no longer visible.
         mockMvc.perform(get("/api/v1/groups/{groupId}", groupId)
-                        .with(jwt().jwt(jwt -> jwt.subject(OWNER_SUBJECT))))
+                        .with(jwt().jwt(builder -> builder
+                                .subject(OWNER_SUBJECT)
+                                .issuer("socialhub-auth")
+                                .audience(Set.of("socialhub-api")))))
                 .andExpect(status().isNotFound());
     }
 
@@ -131,7 +165,10 @@ class GroupIntegrationTests {
     void joinRequestFlow() throws Exception {
         // Create a private group as owner.
         MvcResult createResult = mockMvc.perform(post("/api/v1/groups")
-                        .with(jwt().jwt(jwt -> jwt.subject(OWNER_SUBJECT)))
+                        .with(jwt().jwt(builder -> builder
+                                .subject(OWNER_SUBJECT)
+                                .issuer("socialhub-auth")
+                                .audience(Set.of("socialhub-api"))))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"Private Club\",\"description\":\"Private\",\"visibility\":\"PRIVATE\"}"))
                 .andExpect(status().isCreated())
@@ -140,24 +177,40 @@ class GroupIntegrationTests {
 
         // Member requests to join.
         MvcResult requestResult = mockMvc.perform(post("/api/v1/groups/{groupId}/join-requests", groupId)
-                        .with(jwt().jwt(jwt -> jwt.subject(MEMBER_SUBJECT))))
+                        .with(jwt().jwt(builder -> builder
+                                .subject(MEMBER_SUBJECT)
+                                .issuer("socialhub-auth")
+                                .audience(Set.of("socialhub-api"))))
                 .andExpect(status().isCreated())
                 .andReturn();
         String requestId = json(requestResult).get("id").asString();
 
         // List join requests as owner.
         MvcResult requestsResult = mockMvc.perform(get("/api/v1/groups/{groupId}/join-requests", groupId)
-                        .with(jwt().jwt(jwt -> jwt.subject(OWNER_SUBJECT))))
+                        .with(jwt().jwt(builder -> builder
+                                .subject(OWNER_SUBJECT)
+                                .issuer("socialhub-auth")
+                                .audience(Set.of("socialhub-api"))))
                 .andExpect(status().isOk())
                 .andReturn();
         JsonNode requestsJson = json(requestsResult);
         assertThat(requestsJson.isArray()).isTrue();
-        assertThat(requestsJson.findAny(r -> r.get("id").asText().equals(requestId)
-                && r.get("status").asText().equals("PENDING"))).isNotNull();
+        boolean requestFound = false;
+        for (var node : requestsJson) {
+            if (node.get("id").asText().equals(requestId)
+                    && node.get("status").asText().equals("PENDING")) {
+                requestFound = true;
+                break;
+            }
+        }
+        assertThat(requestFound).isTrue();
 
         // Approve the join request.
         mockMvc.perform(post("/api/v1/groups/{groupId}/join-requests/{requestId}/decide", groupId, requestId)
-                        .with(jwt().jwt(jwt -> jwt.subject(OWNER_SUBJECT)))
+                        .with(jwt().jwt(builder -> builder
+                                .subject(OWNER_SUBJECT)
+                                .issuer("socialhub-auth")
+                                .audience(Set.of("socialhub-api"))))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"status\":\"APPROVED\"}"))
                 .andExpect(status().isOk())
@@ -165,14 +218,20 @@ class GroupIntegrationTests {
 
         // Member is now a member — can list members.
         mockMvc.perform(get("/api/v1/groups/{groupId}/members", groupId)
-                        .with(jwt().jwt(jwt -> jwt.subject(MEMBER_SUBJECT))))
+                        .with(jwt().jwt(builder -> builder
+                                .subject(MEMBER_SUBJECT)
+                                .issuer("socialhub-auth")
+                                .audience(Set.of("socialhub-api")))))
                 .andExpect(status().isOk());
     }
 
     @Test
     void nonOwnerCannotUpdateGroup() throws Exception {
         MvcResult createResult = mockMvc.perform(post("/api/v1/groups")
-                        .with(jwt().jwt(jwt -> jwt.subject(OWNER_SUBJECT)))
+                        .with(jwt().jwt(builder -> builder
+                                .subject(OWNER_SUBJECT)
+                                .issuer("socialhub-auth")
+                                .audience(Set.of("socialhub-api"))))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"Owned Group\",\"description\":\"desc\",\"visibility\":\"PUBLIC\"}"))
                 .andExpect(status().isCreated())
@@ -181,7 +240,10 @@ class GroupIntegrationTests {
 
         // Non-owner tries to update — should be forbidden.
         mockMvc.perform(patch("/api/v1/groups/{groupId}", groupId)
-                        .with(jwt().jwt(jwt -> jwt.subject(MEMBER_SUBJECT)))
+                        .with(jwt().jwt(builder -> builder
+                                .subject(MEMBER_SUBJECT)
+                                .issuer("socialhub-auth")
+                                .audience(Set.of("socialhub-api"))))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"Hacked\",\"description\":\"hacked\",\"visibility\":\"PUBLIC\"}"))
                 .andExpect(status().isForbidden());
