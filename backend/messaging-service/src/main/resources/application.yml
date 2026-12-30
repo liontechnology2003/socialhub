@@ -40,6 +40,11 @@ info:
     name: ${spring.application.name}
     description: SocialHub Messaging Service
 
+socialhub:
+  security:
+    secret: ${JWT_SECRET:socialhub-local-dev-jwt-secret-change-me-0123456789}
+
+
 logging:
   structured:
     format:

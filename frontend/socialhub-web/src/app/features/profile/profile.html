@@ -1,0 +1,96 @@
+@if (loading()) {
+  <p class="muted">Loading profile…</p>
+} @else if (error(); as message) {
+  <div class="stack">
+    <div class="alert alert-error" role="alert">{{ message }}</div>
+    <a routerLink="/">Back to home</a>
+  </div>
+} @else if (profile(); as p) {
+  <section class="card profile-card stack">
+    <div class="profile-top">
+      <div class="avatar" aria-hidden="true">{{ initials(p.displayName) }}</div>
+      <div class="profile-heading">
+        <div class="row">
+          <h1>{{ p.displayName }}</h1>
+          @if (p.accountVisibility === 'PRIVATE') {
+            <span class="badge">Private account</span>
+          }
+        </div>
+        @if (showOwnerActions() && auth.currentUser(); as me) {
+          <p class="muted">{{ me.email }}</p>
+        }
+        @if (p.memberSince) {
+          <p class="muted">Member since {{ p.memberSince | date: 'longDate' }}</p>
+        }
+      </div>
+    </div>
+
+    @if (p.restricted) {
+      <p class="muted private-note">
+        This account is private. Only approved followers can see its profile details.
+      </p>
+    } @else if (p.bio) {
+      <p class="bio">{{ p.bio }}</p>
+    } @else if (showOwnerActions()) {
+      <p class="muted">You have not added a bio yet.</p>
+    }
+
+    @if (actionError(); as message) {
+      <div class="alert alert-error" role="alert">{{ message }}</div>
+    }
+    @if (actionSuccess(); as message) {
+      <div class="alert alert-success" role="status">{{ message }}</div>
+    }
+
+    @if (showOwnerActions()) {
+      <div class="row profile-actions">
+        <a class="btn btn-primary" routerLink="/profile/edit">Edit profile</a>
+        <a class="btn btn-secondary" routerLink="/profile/privacy">Privacy settings</a>
+        <a class="btn btn-secondary" routerLink="/connections">Connections</a>
+      </div>
+    } @else if (userId() && auth.isAuthenticated()) {
+      <div class="row profile-actions">
+        @if (blocked()) {
+          <button type="button" class="btn btn-secondary" [disabled]="busy()" (click)="toggleBlock()">
+            Unblock
+          </button>
+        } @else {
+          @if (isFollowing()) {
+            <button type="button" class="btn btn-secondary" [disabled]="busy()" (click)="toggleFollow()">
+              Unfollow
+            </button>
+          } @else if (followPending()) {
+            <button type="button" class="btn btn-secondary" disabled>Follow request sent</button>
+          } @else {
+            <button type="button" class="btn btn-primary" [disabled]="busy()" (click)="toggleFollow()">
+              Follow
+            </button>
+          }
+
+          @if (isFriend()) {
+            <button type="button" class="btn btn-secondary" [disabled]="busy()" (click)="toggleFriend()">
+              Remove friend
+            </button>
+          } @else if (outgoingRequestId()) {
+            <button type="button" class="btn btn-secondary" [disabled]="busy()" (click)="toggleFriend()">
+              Cancel friend request
+            </button>
+          } @else {
+            <button type="button" class="btn btn-secondary" [disabled]="busy()" (click)="toggleFriend()">
+              Add friend
+            </button>
+          }
+
+          <button type="button" class="btn btn-danger" [disabled]="busy()" (click)="toggleBlock()">
+            Block
+          </button>
+        }
+      </div>
+    } @else if (userId()) {
+      <p class="muted">
+        <a routerLink="/login" [queryParams]="{ returnUrl: '/users/' + userId() }">Sign in</a>
+        to follow this account or send a friend request.
+      </p>
+    }
+  </section>
+}

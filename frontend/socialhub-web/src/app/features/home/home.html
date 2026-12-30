@@ -1,4 +1,24 @@
-<section class="home">
-  <h1>Welcome to SocialHub</h1>
-  <p>The Phase 1 foundation is running. Social features will be delivered in the next phases.</p>
+<section class="home card stack">
+  @if (auth.isAuthenticated()) {
+    <h1>Welcome back, {{ auth.currentUser()?.username }}</h1>
+    <p class="muted">
+      Your SocialHub account is ready. Update your profile, adjust your privacy or manage your
+      connections.
+    </p>
+    <div class="row">
+      <a class="btn btn-primary" routerLink="/profile">View my profile</a>
+      <a class="btn btn-secondary" routerLink="/connections">Manage connections</a>
+      <a class="btn btn-secondary" routerLink="/profile/edit">Edit profile</a>
+    </div>
+  } @else {
+    <h1>Welcome to SocialHub</h1>
+    <p class="muted">
+      Connect with friends, share updates and stay in control of your privacy. Create an account or
+      sign in to get started.
+    </p>
+    <div class="row">
+      <a class="btn btn-primary" routerLink="/register">Create account</a>
+      <a class="btn btn-secondary" routerLink="/login">Sign in</a>
+    </div>
+  }
 </section>

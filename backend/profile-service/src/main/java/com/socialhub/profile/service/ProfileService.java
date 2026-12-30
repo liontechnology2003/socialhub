@@ -1,0 +1,192 @@
+package com.socialhub.profile.service;
+
+import com.socialhub.platform.common.outbox.OutboxService;
+import com.socialhub.platform.common.security.CurrentUser;
+import com.socialhub.platform.common.web.ApiException;
+import com.socialhub.profile.domain.AccountVisibility;
+import com.socialhub.profile.domain.PrivacySettings;
+import com.socialhub.profile.domain.UserProfile;
+import com.socialhub.profile.repository.PrivacySettingsRepository;
+import com.socialhub.profile.repository.UserProfileRepository;
+import com.socialhub.profile.web.dto.MyProfileResponse;
+import com.socialhub.profile.web.dto.PrivacySettingsResponse;
+import com.socialhub.profile.web.dto.PublicProfileResponse;
+import com.socialhub.profile.web.dto.UpdatePrivacyRequest;
+import com.socialhub.profile.web.dto.UpdateProfileRequest;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class ProfileService {
+
+    private final UserProfileRepository profileRepository;
+    private final PrivacySettingsRepository privacyRepository;
+    private final OutboxService outboxService;
+
+    public ProfileService(
+            UserProfileRepository profileRepository,
+            PrivacySettingsRepository privacyRepository,
+            OutboxService outboxService) {
+        this.profileRepository = profileRepository;
+        this.privacyRepository = privacyRepository;
+        this.outboxService = outboxService;
+    }
+
+    /** Idempotently creates the default profile and privacy settings for a registered user. */
+    @Transactional
+    public void createProfileIfAbsent(UUID userId, String username) {
+        loadOrCreate(userId, username);
+    }
+
+    @Transactional
+    public MyProfileResponse getMyProfile() {
+        UUID userId = CurrentUser.requireId();
+        Stored stored = loadOrCreate(userId, CurrentUser.username().orElse("User"));
+        return toMyProfile(stored);
+    }
+
+    @Transactional
+    public PublicProfileResponse getPublicProfile(UUID userId) {
+        UUID viewerId = CurrentUser.id().orElse(null);
+        boolean self = userId.equals(viewerId);
+        UserProfile profile = profileRepository
+                .findById(userId)
+                .orElseThrow(() -> new ApiException(
+                        HttpStatus.NOT_FOUND, "PROFILE_NOT_FOUND", "The requested profile does not exist."));
+        PrivacySettings privacy = privacyRepository
+                .findById(userId)
+                .orElseGet(() -> privacyRepository.save(new PrivacySettings(userId, Instant.now())));
+
+        if (!self && privacy.getAccountVisibility() == AccountVisibility.PRIVATE) {
+            return new PublicProfileResponse(
+                    userId,
+                    profile.getDisplayName(),
+                    null,
+                    null,
+                    null,
+                    AccountVisibility.PRIVATE,
+                    true);
+        }
+        return new PublicProfileResponse(
+                userId,
+                profile.getDisplayName(),
+                profile.getBio(),
+                profile.getAvatarMediaId(),
+                profile.getCoverMediaId(),
+                privacy.getAccountVisibility(),
+                false);
+    }
+
+    @Transactional
+    public MyProfileResponse updateProfile(UpdateProfileRequest request) {
+        UUID userId = CurrentUser.requireId();
+        Stored stored = loadOrCreate(userId, CurrentUser.username().orElse("User"));
+
+        String displayName = request.displayName();
+        if (displayName != null) {
+            displayName = displayName.trim();
+            if (displayName.isEmpty()) {
+                throw new ApiException(
+                        HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Display name must not be blank.");
+            }
+        }
+        String bio = request.bio() == null ? null : request.bio().trim();
+        stored.profile().update(
+                displayName,
+                bio,
+                request.avatarMediaId(),
+                request.coverMediaId(),
+                Instant.now());
+        profileRepository.save(stored.profile());
+        return toMyProfile(stored);
+    }
+
+    @Transactional
+    public PrivacySettingsResponse getPrivacy() {
+        UUID userId = CurrentUser.requireId();
+        Stored stored = loadOrCreate(userId, CurrentUser.username().orElse("User"));
+        return toPrivacy(stored.privacy());
+    }
+
+    @Transactional
+    public PrivacySettingsResponse updatePrivacy(UpdatePrivacyRequest request) {
+        if (request.accountVisibility() == null
+                && request.messagePermission() == null
+                && request.showActivity() == null) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "INVALID_REQUEST",
+                    "At least one privacy setting must be provided.");
+        }
+        UUID userId = CurrentUser.requireId();
+        Stored stored = loadOrCreate(userId, CurrentUser.username().orElse("User"));
+        PrivacySettings privacy = stored.privacy();
+        AccountVisibility previousVisibility = privacy.getAccountVisibility();
+        privacy.update(
+                request.accountVisibility(),
+                request.messagePermission(),
+                request.showActivity(),
+                Instant.now());
+        privacyRepository.save(privacy);
+
+        if (previousVisibility != privacy.getAccountVisibility()) {
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("userId", userId);
+            payload.put("accountVisibility", privacy.getAccountVisibility().name());
+            payload.put("changedAt", privacy.getUpdatedAt());
+            outboxService.enqueue("ProfilePrivacyChanged", userId, payload);
+        }
+        return toPrivacy(privacy);
+    }
+
+    private Stored loadOrCreate(UUID userId, String username) {
+        Optional<UserProfile> existingProfile = profileRepository.findById(userId);
+        if (existingProfile.isPresent()) {
+            PrivacySettings privacy = privacyRepository
+                    .findById(userId)
+                    .orElseGet(() -> privacyRepository.saveAndFlush(
+                            new PrivacySettings(userId, Instant.now())));
+            return new Stored(existingProfile.get(), privacy);
+        }
+        Instant now = Instant.now();
+        String displayName = username == null || username.isBlank() ? "User" : username.trim();
+        if (displayName.length() > 100) {
+            displayName = displayName.substring(0, 100);
+        }
+        UserProfile profile = profileRepository.saveAndFlush(new UserProfile(userId, displayName, now));
+        PrivacySettings privacy = privacyRepository.saveAndFlush(new PrivacySettings(userId, now));
+        return new Stored(profile, privacy);
+    }
+
+    private static MyProfileResponse toMyProfile(Stored stored) {
+        UserProfile profile = stored.profile();
+        PrivacySettings privacy = stored.privacy();
+        return new MyProfileResponse(
+                profile.getUserId(),
+                profile.getDisplayName(),
+                profile.getBio(),
+                profile.getAvatarMediaId(),
+                profile.getCoverMediaId(),
+                privacy.getAccountVisibility(),
+                privacy.getMessagePermission(),
+                privacy.isShowActivity(),
+                profile.getCreatedAt(),
+                profile.getUpdatedAt());
+    }
+
+    private static PrivacySettingsResponse toPrivacy(PrivacySettings privacy) {
+        return new PrivacySettingsResponse(
+                privacy.getAccountVisibility(),
+                privacy.getMessagePermission(),
+                privacy.isShowActivity(),
+                privacy.getUpdatedAt());
+    }
+
+    private record Stored(UserProfile profile, PrivacySettings privacy) {}
+}

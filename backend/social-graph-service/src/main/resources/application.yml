@@ -40,6 +40,14 @@ info:
     name: ${spring.application.name}
     description: SocialHub Social Graph Service
 
+socialhub:
+  security:
+    secret: ${JWT_SECRET:socialhub-local-dev-jwt-secret-change-me-0123456789}
+  outbox:
+    enabled: true
+  clients:
+    profile-service-url: ${PROFILE_SERVICE_URI:http://localhost:8082}
+
 logging:
   structured:
     format:

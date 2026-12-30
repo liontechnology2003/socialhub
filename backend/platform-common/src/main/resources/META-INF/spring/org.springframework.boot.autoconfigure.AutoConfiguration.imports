@@ -1,1 +1,4 @@
 com.socialhub.platform.common.web.CorrelationIdAutoConfiguration
+com.socialhub.platform.common.web.WebExceptionAutoConfiguration
+com.socialhub.platform.common.security.SocialHubSecurityAutoConfiguration
+com.socialhub.platform.common.outbox.OutboxAutoConfiguration

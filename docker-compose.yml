@@ -5,6 +5,7 @@ x-app-env: &app-env
   RABBITMQ_PORT: 5672
   RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-socialhub}
   RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-socialhub_dev_password}
+  JWT_SECRET: ${JWT_SECRET:-socialhub-local-dev-jwt-secret-change-me-0123456789}
 
 services:
   # ---------------------------------------------------------------------------
@@ -177,6 +178,7 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/social_db
       DB_USERNAME: social_user
       DB_PASSWORD: social_password
+      PROFILE_SERVICE_URI: http://profile-service:8082
     ports:
       - "8083:8083"
     depends_on:
@@ -184,6 +186,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      profile-service:
+        condition: service_started
     networks:
       - socialhub
 

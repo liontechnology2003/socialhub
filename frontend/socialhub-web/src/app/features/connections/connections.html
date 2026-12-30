@@ -1,0 +1,193 @@
+<div class="page-header">
+  <div>
+    <h1>Connections</h1>
+    <p>Manage your friends, followers and blocked accounts.</p>
+  </div>
+  <a class="btn btn-secondary" routerLink="/profile">Back to profile</a>
+</div>
+
+@if (error(); as message) {
+  <div class="alert alert-error" role="alert">{{ message }}</div>
+}
+@if (success(); as message) {
+  <div class="alert alert-success" role="status">{{ message }}</div>
+}
+
+<div class="tabs" role="tablist" aria-label="Connection categories">
+  @for (item of tabs; track item.id) {
+    <button
+      type="button"
+      role="tab"
+      class="tab"
+      [class.active]="tab() === item.id"
+      [attr.aria-selected]="tab() === item.id"
+      (click)="tab.set(item.id)"
+    >
+      {{ item.label }}
+      @if (counts()[item.id] > 0) {
+        <span class="badge">{{ counts()[item.id] }}</span>
+      }
+    </button>
+  }
+</div>
+
+<section class="card stack">
+  @if (loading()) {
+    <p class="muted">Loading connections…</p>
+  } @else {
+    @switch (tab()) {
+      @case ('requests') {
+        @if (data().incomingRequests.length === 0 && data().outgoingRequests.length === 0) {
+          <p class="empty-state">No pending friend requests.</p>
+        }
+        @if (data().incomingRequests.length > 0) {
+          <h2>Incoming</h2>
+          @for (request of data().incomingRequests; track request.id) {
+            <div class="list-row">
+              <a [routerLink]="['/users', request.senderId]" [title]="request.senderId">
+                User {{ shortId(request.senderId) }}
+              </a>
+              <div class="row">
+                <button
+                  type="button"
+                  class="btn btn-primary btn-sm"
+                  [disabled]="busy()"
+                  (click)="acceptFriendRequest(request.id)"
+                >
+                  Accept
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-secondary btn-sm"
+                  [disabled]="busy()"
+                  (click)="rejectFriendRequest(request.id)"
+                >
+                  Reject
+                </button>
+              </div>
+            </div>
+          }
+        }
+        @if (data().outgoingRequests.length > 0) {
+          <h2>Outgoing</h2>
+          @for (request of data().outgoingRequests; track request.id) {
+            <div class="list-row">
+              <a [routerLink]="['/users', request.recipientId]" [title]="request.recipientId">
+                User {{ shortId(request.recipientId) }}
+              </a>
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                [disabled]="busy()"
+                (click)="cancelFriendRequest(request.id)"
+              >
+                Cancel request
+              </button>
+            </div>
+          }
+        }
+      }
+
+      @case ('friends') {
+        @if (data().friends.length === 0) {
+          <p class="empty-state">You have no friends yet. Visit a profile to send a friend request.</p>
+        }
+        @for (friend of data().friends; track friend.id) {
+          <div class="list-row">
+            <a [routerLink]="['/users', friend.userId]" [title]="friend.userId">
+              User {{ shortId(friend.userId) }}
+            </a>
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              [disabled]="busy()"
+              (click)="removeFriend(friend.userId)"
+            >
+              Remove friend
+            </button>
+          </div>
+        }
+      }
+
+      @case ('follow-requests') {
+        @if (data().followRequests.length === 0) {
+          <p class="empty-state">No pending follow requests.</p>
+        }
+        @for (request of data().followRequests; track request.id) {
+          <div class="list-row">
+            <a [routerLink]="['/users', request.followerId]" [title]="request.followerId">
+              User {{ shortId(request.followerId) }}
+            </a>
+            <div class="row">
+              <button
+                type="button"
+                class="btn btn-primary btn-sm"
+                [disabled]="busy()"
+                (click)="acceptFollowRequest(request.id)"
+              >
+                Approve
+              </button>
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                [disabled]="busy()"
+                (click)="rejectFollowRequest(request.id)"
+              >
+                Reject
+              </button>
+            </div>
+          </div>
+        }
+      }
+
+      @case ('followers') {
+        @if (data().followers.length === 0) {
+          <p class="empty-state">You have no followers yet.</p>
+        }
+        @for (follower of data().followers; track follower.userId) {
+          <div class="list-row">
+            <a [routerLink]="['/users', follower.userId]" [title]="follower.userId">
+              User {{ shortId(follower.userId) }}
+            </a>
+            <span class="muted small">Since {{ follower.since | date: 'mediumDate' }}</span>
+          </div>
+        }
+      }
+
+      @case ('following') {
+        @if (data().following.length === 0) {
+          <p class="empty-state">You are not following anyone yet.</p>
+        }
+        @for (followed of data().following; track followed.userId) {
+          <div class="list-row">
+            <a [routerLink]="['/users', followed.userId]" [title]="followed.userId">
+              User {{ shortId(followed.userId) }}
+            </a>
+            <span class="muted small">Since {{ followed.since | date: 'mediumDate' }}</span>
+          </div>
+        }
+      }
+
+      @case ('blocks') {
+        @if (data().blocks.length === 0) {
+          <p class="empty-state">You have not blocked anyone.</p>
+        }
+        @for (blocked of data().blocks; track blocked.userId) {
+          <div class="list-row">
+            <a [routerLink]="['/users', blocked.userId]" [title]="blocked.userId">
+              User {{ shortId(blocked.userId) }}
+            </a>
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              [disabled]="busy()"
+              (click)="unblock(blocked.userId)"
+            >
+              Unblock
+            </button>
+          </div>
+        }
+      }
+    }
+  }
+</section>

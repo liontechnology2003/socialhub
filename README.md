@@ -2,13 +2,20 @@
 
 SocialHub is a hybrid social networking web application (Instagram-style following,
 posts and stories plus Facebook-style friendships, groups and messaging). This
-repository is the Phase 1 foundation: an Angular 22 SPA, a Spring Boot 4.2 /
-Spring Cloud 2026 microservices backend, and Docker Compose infrastructure.
+repository contains the Angular 22 SPA, a Spring Boot 4.2 / Spring Cloud 2026
+microservices backend, and Docker Compose infrastructure.
+
+**Implemented so far:** Phase 1 foundation plus **Phase 2 — Identity and
+Relationships** (registration/login with JWT access tokens and rotating
+refresh-token cookies, profiles and privacy, friend requests, following,
+blocking, and the corresponding Angular pages).
 
 - Requirements and design: [`SocialHub_SRS.md`](SocialHub_SRS.md)
 - Phase 1 work breakdown: [`docs/phase-1-wbs.md`](docs/phase-1-wbs.md)
+- Phase 2 work breakdown: [`docs/phase-2-wbs.md`](docs/phase-2-wbs.md)
+- Phase 2 API contracts: [`docs/api/phase-2.md`](docs/api/phase-2.md)
 
-## Architecture (Phase 1)
+## Architecture
 
 ```text
 Angular SPA (:4200)
@@ -34,9 +41,33 @@ PostgreSQL database on the shared local PostgreSQL instance (:5432).
 Each backend service is an independently deployable Spring Boot application
 with Actuator health probes (`/actuator/health`, `/actuator/health/liveness`,
 `/actuator/health/readiness`), structured JSON (ECS) console logs and a
-`X-Correlation-Id` filter. Flyway migrations are enabled; Phase 1 ships
-placeholder `V1__baseline.sql` migrations until domain tables arrive in later
-phases.
+`X-Correlation-Id` filter. Flyway migrations are enabled; Phase 2 ships domain
+schemas for `auth-service`, `profile-service` and `social-graph-service`, while
+the remaining services keep placeholder `V1__baseline.sql` migrations until
+their phases arrive.
+
+## Phase 2 capabilities
+
+- **Auth Service** (`:8081`): register (normalized unique email/username,
+  password policy, BCrypt), login (short-lived HS256 JWT access token + HttpOnly
+  rotating refresh cookie), refresh rotation with replay rejection, logout
+  revocation, per-IP auth rate limiting, `UserRegistered` outbox event.
+- **Profile Service** (`:8082`): consumes `UserRegistered` idempotently to
+  create default profile/privacy settings; `GET/PATCH /api/v1/me/profile`,
+  `GET/PATCH /api/v1/me/privacy`, and privacy-aware `GET /api/v1/users/{userId}`
+  (private accounts hide bio/avatar/cover from non-owners).
+- **Social Graph Service** (`:8083`): friend requests (send/list/accept/reject/
+  cancel), friends list/removal, following (public auto-accept, private
+  approval, follow-request approve/reject, followers/following lists),
+  block/unblock with cascade removal and interaction blocking. Visibility is
+  read from Profile Service and fails closed if unavailable.
+- **Angular SPA**: login/register, session restore via refresh cookie,
+  transparent refresh-on-401 + retry, profile view `/profile` and
+  `/users/:userId` with privacy-aware rendering and relationship actions,
+  profile edit, privacy settings, and a connections page for friend requests,
+  friends, follow requests, followers/following and blocks.
+- **Security details** and refresh-cookie handling: see
+  [ADR 0001](docs/adr/0001-refresh-token-cookie-and-jwt-access-tokens.md).
 
 ## Prerequisites
 
@@ -51,7 +82,7 @@ socialhub/
 ├── backend/                 Maven multi-module project (11 services + gateway + common)
 ├── frontend/socialhub-web/  Angular 22 application
 ├── infrastructure/          PostgreSQL init scripts, placeholder infra folders
-├── docs/                    architecture, ADRs, API and database docs, Phase 1 WBS
+├── docs/                    architecture, ADRs, API and database docs, phase WBS files
 ├── tests/                   integration and end-to-end test placeholders
 ├── docker-compose.yml
 ├── .env.example
@@ -108,7 +139,15 @@ java -jar backend\api-gateway\target\api-gateway-0.1.0-SNAPSHOT.jar
 Service defaults connect to `localhost:5432` (`auth_db` / `auth_user` /
 `auth_password` for auth-service, etc.), `localhost:5672` and — for media —
 MinIO on `localhost:9000`. Override with environment variables (`DB_URL`,
-`DB_USERNAME`, `DB_PASSWORD`, `RABBITMQ_*`) or `SPRING_*` properties.
+`DB_USERNAME`, `DB_PASSWORD`, `RABBITMQ_*`, `JWT_SECRET`, `PROFILE_SERVICE_URI`)
+or `SPRING_*` properties.
+
+To try the Phase 2 flow locally, start `postgres`, `rabbitmq`, `auth-service`,
+`profile-service`, `social-graph-service`, `api-gateway` (or the `apps`
+profile), then run the frontend and open <http://localhost:4200/register>.
+`JWT_SECRET` must be at least 32 bytes and shared by every service that
+validates access tokens (all services do). Set
+`socialhub.auth.refresh-cookie-secure=true` when serving over HTTPS.
 
 Check a service or the gateway:
 
@@ -165,36 +204,46 @@ npm test -- --watch=false
 | RabbitMQ / management UI | 5672 / 15672 |
 | MinIO API / console | 9000 / 9001 |
 
-## Gateway routes (Phase 1)
+## Gateway routes
 
-| Path prefix | Target service |
-|---|---|
-| `/api/v1/auth/**` | auth-service |
-| `/api/v1/me/profile`, `/api/v1/me/privacy`, `/api/v1/users/{userId}` | profile-service |
-| `/api/v1/users/{userId}/friend-requests`, `/follow`, `/block`, `/api/v1/friend-requests/**`, `/api/v1/me/friend-requests` | social-graph-service |
-| `/api/v1/media/**` | media-service |
-| `/api/v1/posts/**`, `/api/v1/comments/**` | content-service |
-| `/api/v1/feed/**` | feed-service |
-| `/api/v1/stories/**` | story-service |
-| `/api/v1/conversations/**`, `/ws/**` | messaging-service |
-| `/api/v1/notifications/**` | notification-service |
-| `/api/v1/groups/**` | group-service |
+| Path prefix | Target service | Status |
+|---|---|---|
+| `/api/v1/auth/**` | auth-service | Implemented (Phase 2) |
+| `/api/v1/me/profile`, `/api/v1/me/privacy`, `/api/v1/users/{userId}` | profile-service | Implemented (Phase 2) |
+| `/api/v1/users/{userId}/friend-requests`, `/follow`, `/block`, `/api/v1/friend-requests/**`, `/api/v1/me/friend-requests`, `/api/v1/me/friends/**`, `/api/v1/me/followers/**`, `/api/v1/me/following/**`, `/api/v1/me/follow-requests/**`, `/api/v1/me/blocks` | social-graph-service | Implemented (Phase 2) |
+| `/api/v1/media/**` | media-service | Placeholder (Phase 3) |
+| `/api/v1/posts/**`, `/api/v1/comments/**` | content-service | Placeholder (Phase 3) |
+| `/api/v1/feed/**` | feed-service | Placeholder (Phase 4) |
+| `/api/v1/stories/**` | story-service | Placeholder (Phase 4) |
+| `/api/v1/conversations/**`, `/ws/**` | messaging-service | Placeholder (Phase 5) |
+| `/api/v1/notifications/**` | notification-service | Placeholder (Phase 5) |
+| `/api/v1/groups/**` | group-service | Placeholder (Phase 6) |
 
 Upstream URIs are overridable with `*_SERVICE_URI` environment variables (see
-`.env.example`). Business endpoints are implemented in later phases; until then
-the gateway forwards and downstream services return 404.
+`.env.example`). Routes marked placeholder forward to services that do not yet
+expose those business endpoints.
 
 ## Configuration and environment variables
 
 - `.env.example` documents optional Compose overrides (ports, credentials,
-  CORS origin, gateway upstream URIs). Copy it to `.env` if you need changes.
+  CORS origin, `JWT_SECRET`, gateway upstream URIs). Copy it to `.env` if you
+  need changes.
 - Backend services read `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`,
-  `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USERNAME`, `RABBITMQ_PASSWORD`.
+  `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USERNAME`, `RABBITMQ_PASSWORD`,
+  and `JWT_SECRET` (HMAC secret for access tokens, minimum 32 bytes; the
+  development default is documented in `.env.example`).
+- `social-graph-service` reads `PROFILE_SERVICE_URI` (default
+  `http://localhost:8082`; Compose sets `http://profile-service:8082`) to look
+  up account visibility.
+- `auth-service` reads optional `socialhub.auth.refresh-token-ttl`,
+  `socialhub.auth.refresh-cookie-secure` (set `true` behind HTTPS) and
+  `socialhub.auth.rate-limit.*` settings.
 - API Gateway reads `CORS_ALLOWED_ORIGINS` and the `*_SERVICE_URI` variables.
 
 ## Documentation
 
-- [`docs/architecture/`](docs/architecture/README.md) — architecture notes
-- [`docs/adr/`](docs/adr/README.md) — Architecture Decision Records
-- [`docs/api/`](docs/api/README.md) — API contracts (Phase 2+)
-- [`docs/database/`](docs/database/README.md) — database conventions and migrations
+- [`docs/architecture/`](docs/architecture/README.md) — architecture notes (Phases 1–2)
+- [`docs/adr/`](docs/adr/README.md) — Architecture Decision Records (incl. ADR 0001 refresh-token cookies)
+- [`docs/api/`](docs/api/README.md) — API contracts; Phase 2 in [`phase-2.md`](docs/api/phase-2.md)
+- [`docs/database/`](docs/database/README.md) — database conventions, Phase 2 schemas and migrations
+- [`docs/phase-1-wbs.md`](docs/phase-1-wbs.md), [`docs/phase-2-wbs.md`](docs/phase-2-wbs.md) — work breakdown and verification evidence

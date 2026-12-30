@@ -13,8 +13,11 @@ import org.springframework.context.ApplicationContext;
     "spring.datasource.driver-class-name=org.h2.Driver",
     "spring.datasource.username=sa",
     "spring.datasource.password=",
-    "spring.jpa.hibernate.ddl-auto=none",
-    "spring.flyway.enabled=false"
+    "spring.jpa.hibernate.ddl-auto=create-drop",
+    "spring.flyway.enabled=false",
+    "socialhub.outbox.enabled=true",
+    "socialhub.outbox.publisher-enabled=false",
+    "spring.rabbitmq.listener.simple.auto-startup=false"
 })
 class SocialGraphServiceApplicationTests {
 

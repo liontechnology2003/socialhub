@@ -20,7 +20,7 @@ spring:
             - id: social-graph-service
               uri: ${SOCIAL_GRAPH_SERVICE_URI:http://localhost:8083}
               predicates:
-                - Path=/api/v1/users/{userId}/friend-requests,/api/v1/users/{userId}/follow,/api/v1/users/{userId}/block,/api/v1/friend-requests/**,/api/v1/me/friend-requests,/api/v1/me/friends/**,/api/v1/me/followers/**,/api/v1/me/following/**
+                - Path=/api/v1/users/{userId}/friend-requests,/api/v1/users/{userId}/follow,/api/v1/users/{userId}/block,/api/v1/friend-requests/**,/api/v1/me/friend-requests,/api/v1/me/friends/**,/api/v1/me/followers/**,/api/v1/me/following/**,/api/v1/me/follow-requests/**,/api/v1/me/blocks
             - id: media-service
               uri: ${MEDIA_SERVICE_URI:http://localhost:8084}
               predicates:

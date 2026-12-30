@@ -1,6 +1,25 @@
 <div class="app-shell">
   <header class="app-header">
     <a class="brand" routerLink="/" aria-label="SocialHub home">SocialHub</a>
+
+    @if (auth.isAuthenticated()) {
+      <nav class="app-nav" aria-label="Main navigation">
+        <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Home</a>
+        <a routerLink="/connections" routerLinkActive="active">Connections</a>
+        <a routerLink="/profile" routerLinkActive="active">Profile</a>
+      </nav>
+      <div class="app-account">
+        <a class="account-name" routerLink="/profile" [title]="auth.currentUser()?.email">
+          {{ auth.currentUser()?.username }}
+        </a>
+        <button type="button" class="btn btn-secondary btn-sm" (click)="auth.logout()">Sign out</button>
+      </div>
+    } @else {
+      <nav class="app-nav app-nav-end" aria-label="Account navigation">
+        <a routerLink="/login" routerLinkActive="active">Sign in</a>
+        <a class="btn btn-primary btn-sm" routerLink="/register">Create account</a>
+      </nav>
+    }
   </header>
   <main class="app-main">
     <router-outlet />

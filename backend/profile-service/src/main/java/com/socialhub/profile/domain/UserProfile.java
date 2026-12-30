@@ -1,0 +1,93 @@
+package com.socialhub.profile.domain;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.time.Instant;
+import java.util.UUID;
+
+@Entity
+@Table(name = "user_profile")
+public class UserProfile {
+
+    @Id
+    @Column(name = "user_id")
+    private UUID userId;
+
+    @Column(name = "display_name", nullable = false, length = 100)
+    private String displayName;
+
+    @Column(length = 500)
+    private String bio;
+
+    @Column(name = "avatar_media_id")
+    private UUID avatarMediaId;
+
+    @Column(name = "cover_media_id")
+    private UUID coverMediaId;
+
+    @Column(name = "created_at", nullable = false)
+    private Instant createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
+
+    protected UserProfile() {}
+
+    public UserProfile(UUID userId, String displayName, Instant createdAt) {
+        this.userId = userId;
+        this.displayName = displayName;
+        this.createdAt = createdAt;
+        this.updatedAt = createdAt;
+    }
+
+    public UUID getUserId() {
+        return userId;
+    }
+
+    public String getDisplayName() {
+        return displayName;
+    }
+
+    public String getBio() {
+        return bio;
+    }
+
+    public UUID getAvatarMediaId() {
+        return avatarMediaId;
+    }
+
+    public UUID getCoverMediaId() {
+        return coverMediaId;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public Instant getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public void update(
+            String displayName,
+            String bio,
+            UUID avatarMediaId,
+            UUID coverMediaId,
+            Instant now) {
+        if (displayName != null) {
+            this.displayName = displayName;
+        }
+        if (bio != null) {
+            this.bio = bio;
+        }
+        if (avatarMediaId != null) {
+            this.avatarMediaId = avatarMediaId;
+        }
+        if (coverMediaId != null) {
+            this.coverMediaId = coverMediaId;
+        }
+        this.updatedAt = now;
+    }
+}

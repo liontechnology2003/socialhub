@@ -40,6 +40,21 @@ info:
     name: ${spring.application.name}
     description: SocialHub Auth Service
 
+socialhub:
+  security:
+    secret: ${JWT_SECRET:socialhub-local-dev-jwt-secret-change-me-0123456789}
+    public-paths:
+      - /api/v1/auth/**
+  auth:
+    refresh-token-ttl: P30D
+    refresh-cookie-secure: ${AUTH_REFRESH_COOKIE_SECURE:false}
+    rate-limit:
+      enabled: ${AUTH_RATE_LIMIT_ENABLED:true}
+      max-requests: ${AUTH_RATE_LIMIT_MAX_REQUESTS:20}
+      window-seconds: ${AUTH_RATE_LIMIT_WINDOW_SECONDS:60}
+  outbox:
+    enabled: true
+
 logging:
   structured:
     format:

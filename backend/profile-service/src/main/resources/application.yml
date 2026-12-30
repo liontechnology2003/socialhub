@@ -20,6 +20,15 @@ spring:
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USERNAME:socialhub}
     password: ${RABBITMQ_PASSWORD:socialhub_dev_password}
+    listener:
+      simple:
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 500ms
+          multiplier: 2
+          max-interval: 5s
 
 management:
   endpoints:
@@ -39,6 +48,14 @@ info:
   app:
     name: ${spring.application.name}
     description: SocialHub Profile Service
+
+socialhub:
+  security:
+    secret: ${JWT_SECRET:socialhub-local-dev-jwt-secret-change-me-0123456789}
+    public-paths:
+      - /api/v1/users/**
+  outbox:
+    enabled: true
 
 logging:
   structured:

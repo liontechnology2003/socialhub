@@ -1,0 +1,61 @@
+<div class="page-header">
+  <div>
+    <h1>Privacy settings</h1>
+    <p>Control who can see your profile and contact you.</p>
+  </div>
+  <a class="btn btn-secondary" routerLink="/profile">Back to profile</a>
+</div>
+
+<section class="card page-card stack">
+  @if (loading()) {
+    <p class="muted">Loading your privacy settings…</p>
+  } @else {
+    @if (error(); as message) {
+      <div class="alert alert-error" role="alert">{{ message }}</div>
+    }
+    @if (success(); as message) {
+      <div class="alert alert-success" role="status">{{ message }}</div>
+    }
+
+    <form class="stack" [formGroup]="form" (ngSubmit)="save()" novalidate>
+      <fieldset class="choice-group">
+        <legend>Account visibility</legend>
+        <label class="choice">
+          <input type="radio" formControlName="accountVisibility" value="PUBLIC" />
+          <span>
+            <strong>Public</strong>
+            <span class="muted">Anyone can view your profile details.</span>
+          </span>
+        </label>
+        <label class="choice">
+          <input type="radio" formControlName="accountVisibility" value="PRIVATE" />
+          <span>
+            <strong>Private</strong>
+            <span class="muted">Only people you approve as followers can view your details.</span>
+          </span>
+        </label>
+      </fieldset>
+
+      <div class="form-field">
+        <label for="messagePermission">Who can message you</label>
+        <select id="messagePermission" formControlName="messagePermission">
+          <option value="EVERYONE">Everyone</option>
+          <option value="FOLLOWERS">Followers only</option>
+          <option value="NOBODY">Nobody</option>
+        </select>
+      </div>
+
+      <label class="checkbox-field">
+        <input type="checkbox" formControlName="showActivity" />
+        <span>Show my activity status to others</span>
+      </label>
+
+      <div class="row">
+        <button type="submit" class="btn btn-primary" [disabled]="saving()">
+          {{ saving() ? 'Saving…' : 'Save settings' }}
+        </button>
+        <a class="btn btn-secondary" routerLink="/profile">Cancel</a>
+      </div>
+    </form>
+  }
+</section>
