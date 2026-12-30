@@ -1,0 +1,343 @@
+name: socialhub
+
+x-app-env: &app-env
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_PORT: 5672
+  RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-socialhub}
+  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-socialhub_dev_password}
+
+services:
+  # ---------------------------------------------------------------------------
+  # Infrastructure (started by default: `docker compose up -d`)
+  # ---------------------------------------------------------------------------
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_SUPERUSER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-postgres_dev_password}
+      POSTGRES_DB: postgres
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infrastructure/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-postgres} -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - socialhub
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-socialhub}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-socialhub_dev_password}
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 15s
+    networks:
+      - socialhub
+
+  # Compatible MinIO build: official MinIO images are no longer published on
+  # Docker Hub, so local development uses the community-maintained pgsty build.
+  minio:
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-socialhub_minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-socialhub_minio_dev_password}
+    ports:
+      - "${MINIO_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    networks:
+      - socialhub
+
+  minio-init:
+    image: pgsty/mc:RELEASE.2026-12-26T00-00-00Z
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-socialhub_minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-socialhub_minio_dev_password}
+      MINIO_BUCKET: ${MINIO_BUCKET:-socialhub-media}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >
+        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" &&
+        mc mb --ignore-existing "local/$$MINIO_BUCKET" &&
+        mc anonymous set none "local/$$MINIO_BUCKET"
+    restart: "no"
+    networks:
+      - socialhub
+
+  # ---------------------------------------------------------------------------
+  # Application services (optional profile: `docker compose --profile apps up -d --build`)
+  # ---------------------------------------------------------------------------
+  api-gateway:
+    profiles: ["apps"]
+    build:
+      context: .
+      dockerfile: backend/api-gateway/Dockerfile
+    environment:
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:4200}
+      AUTH_SERVICE_URI: http://auth-service:8081
+      PROFILE_SERVICE_URI: http://profile-service:8082
+      SOCIAL_GRAPH_SERVICE_URI: http://social-graph-service:8083
+      MEDIA_SERVICE_URI: http://media-service:8084
+      CONTENT_SERVICE_URI: http://content-service:8085
+      FEED_SERVICE_URI: http://feed-service:8086
+      STORY_SERVICE_URI: http://story-service:8087
+      MESSAGING_SERVICE_URI: http://messaging-service:8088
+      MESSAGING_SERVICE_WS_URI: ws://messaging-service:8088
+      NOTIFICATION_SERVICE_URI: http://notification-service:8089
+      GROUP_SERVICE_URI: http://group-service:8090
+    ports:
+      - "8080:8080"
+    depends_on:
+      - auth-service
+      - profile-service
+      - social-graph-service
+      - media-service
+      - content-service
+      - feed-service
+      - story-service
+      - messaging-service
+      - notification-service
+      - group-service
+    networks:
+      - socialhub
+
+  auth-service:
+    profiles: ["apps"]
+    build:
+      context: .
+      dockerfile: backend/auth-service/Dockerfile
+    environment:
+      <<: *app-env
+      DB_URL: jdbc:postgresql://postgres:5432/auth_db
+      DB_USERNAME: auth_user
+      DB_PASSWORD: auth_password
+    ports:
+      - "8081:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - socialhub
+
+  profile-service:
+    profiles: ["apps"]
+    build:
+      context: .
+      dockerfile: backend/profile-service/Dockerfile
+    environment:
+      <<: *app-env
+      DB_URL: jdbc:postgresql://postgres:5432/profile_db
+      DB_USERNAME: profile_user
+      DB_PASSWORD: profile_password
+    ports:
+      - "8082:8082"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - socialhub
+
+  social-graph-service:
+    profiles: ["apps"]
+    build:
+      context: .
+      dockerfile: backend/social-graph-service/Dockerfile
+    environment:
+      <<: *app-env
+      DB_URL: jdbc:postgresql://postgres:5432/social_db
+      DB_USERNAME: social_user
+      DB_PASSWORD: social_password
+    ports:
+      - "8083:8083"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - socialhub
+
+  media-service:
+    profiles: ["apps"]
+    build:
+      context: .
+      dockerfile: backend/media-service/Dockerfile
+    environment:
+      <<: *app-env
+      DB_URL: jdbc:postgresql://postgres:5432/media_db
+      DB_USERNAME: media_user
+      DB_PASSWORD: media_password
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-socialhub_minio}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-socialhub_minio_dev_password}
+      MINIO_BUCKET: ${MINIO_BUCKET:-socialhub-media}
+    ports:
+      - "8084:8084"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    networks:
+      - socialhub
+
+  content-service:
+    profiles: ["apps"]
+    build:
+      context: .
+      dockerfile: backend/content-service/Dockerfile
+    environment:
+      <<: *app-env
+      DB_URL: jdbc:postgresql://postgres:5432/content_db
+      DB_USERNAME: content_user
+      DB_PASSWORD: content_password
+    ports:
+      - "8085:8085"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - socialhub
+
+  feed-service:
+    profiles: ["apps"]
+    build:
+      context: .
+      dockerfile: backend/feed-service/Dockerfile
+    environment:
+      <<: *app-env
+      DB_URL: jdbc:postgresql://postgres:5432/feed_db
+      DB_USERNAME: feed_user
+      DB_PASSWORD: feed_password
+    ports:
+      - "8086:8086"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - socialhub
+
+  story-service:
+    profiles: ["apps"]
+    build:
+      context: .
+      dockerfile: backend/story-service/Dockerfile
+    environment:
+      <<: *app-env
+      DB_URL: jdbc:postgresql://postgres:5432/story_db
+      DB_USERNAME: story_user
+      DB_PASSWORD: story_password
+    ports:
+      - "8087:8087"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - socialhub
+
+  messaging-service:
+    profiles: ["apps"]
+    build:
+      context: .
+      dockerfile: backend/messaging-service/Dockerfile
+    environment:
+      <<: *app-env
+      DB_URL: jdbc:postgresql://postgres:5432/messaging_db
+      DB_USERNAME: messaging_user
+      DB_PASSWORD: messaging_password
+    ports:
+      - "8088:8088"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - socialhub
+
+  notification-service:
+    profiles: ["apps"]
+    build:
+      context: .
+      dockerfile: backend/notification-service/Dockerfile
+    environment:
+      <<: *app-env
+      DB_URL: jdbc:postgresql://postgres:5432/notification_db
+      DB_USERNAME: notification_user
+      DB_PASSWORD: notification_password
+    ports:
+      - "8089:8089"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - socialhub
+
+  group-service:
+    profiles: ["apps"]
+    build:
+      context: .
+      dockerfile: backend/group-service/Dockerfile
+    environment:
+      <<: *app-env
+      DB_URL: jdbc:postgresql://postgres:5432/group_db
+      DB_USERNAME: group_user
+      DB_PASSWORD: group_password
+    ports:
+      - "8090:8090"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - socialhub
+
+volumes:
+  postgres_data:
+  rabbitmq_data:
+  minio_data:
+
+networks:
+  socialhub:
+    driver: bridge

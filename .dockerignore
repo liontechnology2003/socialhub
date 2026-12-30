@@ -1,0 +1,12 @@
+.git
+.gitignore
+.editorconfig
+.env
+.env.*
+frontend
+docs
+SocialHub_SRS.md
+**/target
+**/node_modules
+**/.angular
+*.log
