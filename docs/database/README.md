@@ -20,11 +20,11 @@ Database conventions and migration notes (SRS §9).
 | group-service | `group_db` | `group_user` |
 
 - Migrations use Flyway at `src/main/resources/db/migration` per service.
-- Phase 1 includes a placeholder `V1__baseline.sql` per service; Phase 2
-  replaces the baseline for auth, profile and social graph with their domain
-  schemas (Phases 3–6 keep placeholders until their domain tables arrive). Use
-  UUID primary keys, `TIMESTAMPTZ`, and database constraints for uniqueness and
-  invariants.
+- Phase 1 includes a placeholder `V1__baseline.sql` per service; Phases 2–4
+  replace the baselines for auth, profile, social graph, media, content, feed,
+  and story services (Phases 5–6 keep placeholders until their domain tables
+  arrive). Use UUID primary keys, `TIMESTAMPTZ`, and database constraints for
+  uniqueness and invariants.
 - Never create cross-database foreign keys; reference other services by UUID.
 
 ## Phase 2 schemas
@@ -69,3 +69,54 @@ Database conventions and migration notes (SRS §9).
 - `user_block` — composite PK (`blocker_id`, `blocked_id`), `created_at`,
   check against self-block, index on `blocked_id`.
 - `outbox_event` — same structure as auth service.
+
+## Phase 3 schemas
+
+### `media_db` (media-service `V1__baseline.sql`)
+
+- `media_asset` — `id` UUID PK, `owner_id`, `object_key` (unique), `mime_type`,
+  `size_bytes` (>0), `width`/`height` (>0 pair), `checksum` (SHA-256), `status`
+  (`PENDING`/`READY`/`REJECTED`), timestamps.
+- `media_upload` — `id` UUID PK, `media_id` FK → `media_asset`, `upload_expires_at`,
+  `completed_at`, `status` (`INITIATED`/`COMPLETED`/`REJECTED`/`EXPIRED`),
+  `declared_mime_type`, `declared_size_bytes`.
+- `outbox_event` — transactional outbox table.
+
+### `content_db` (content-service `V1__baseline.sql`)
+
+- `post` — `id` UUID PK, `author_id`, `group_id` NULL, `body` (≤2000), `audience`
+  (`PUBLIC`/`FRIENDS`/`FOLLOWERS`/`ONLY_ME`), `status` (`PUBLISHED`/`HIDDEN`/`REMOVED`),
+  `comments_enabled`, timestamps, index `(author_id, created_at DESC, id DESC)`.
+- `post_media` — `id` UUID PK, `post_id` FK → `post`, `media_id`, `position`,
+  unique `(post_id, position)` and `(post_id, media_id)`.
+- `comment` — `id` UUID PK, `post_id` FK → `post`, `author_id`,
+  `parent_comment_id` self-FK, `body` (≤1000, non-blank), `status` (`ACTIVE`/`DELETED`),
+  timestamps.
+- `reaction` — `id` UUID PK, `post_id` FK → `post`, `user_id`, `reaction_type`
+  (`LIKE`/`LOVE`/`HAHA`/`WOW`/`SAD`/`ANGRY`), unique `(post_id, user_id)`.
+- `post_share` — `id` UUID PK, `original_post_id` FK → `post`, `user_id`,
+  `message` (≤500), `created_at`.
+- `content_report` — `id` UUID PK, `reporter_id`, `resource_type` (`POST`/`COMMENT`),
+  `resource_id`, `reason`, `status` (`OPEN`/`REVIEWING`/`RESOLVED`/`DISMISSED`),
+  `created_at`.
+- `outbox_event` — transactional outbox table.
+
+## Phase 4 schemas
+
+### `feed_db` (feed-service `V1__baseline.sql`)
+
+- `feed_entry` — `id` UUID PK, `owner_user_id`, `post_id`, `author_id`,
+  `post_created_at`, `inserted_at`, unique `(owner_user_id, post_id)`, index
+  `(owner_user_id, post_created_at DESC, id DESC)`.
+- `feed_edge` — local `FRIEND`/`FOLLOW` projection updated from Social Graph events.
+- `feed_checkpoint` — `owner_user_id` PK, `last_processed_event_at`, `updated_at`.
+- `processed_event` — `event_id` PK, `processed_at`.
+
+### `story_db` (story-service `V1__baseline.sql`)
+
+- `story` — `id` UUID PK, `owner_id`, `media_id`, `caption` (≤500),
+  `audience`, `status` (`ACTIVE`/`DELETED`), `created_at`, `expires_at`
+  (`expires_at > created_at`).
+- `story_view` — `id` UUID PK, `story_id` FK → `story`, `viewer_id`, `viewed_at`,
+  unique `(story_id, viewer_id)`.
+- `outbox_event` — transactional outbox table.

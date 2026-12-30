@@ -1,0 +1,81 @@
+<div class="page-narrow stack">
+  <div class="page-header">
+    <div>
+      <h1>Publish story</h1>
+      <p class="muted">Stories remain visible to your chosen audience for 24 hours.</p>
+    </div>
+    <a class="btn btn-secondary btn-sm" routerLink="/">
+      <app-icon name="arrow-left" [size]="15" />
+      <span>Back to feed</span>
+    </a>
+  </div>
+
+  <section class="card stack">
+    @if (error(); as message) {
+      <div class="alert alert-error" role="alert">
+        <app-icon name="alert-circle" [size]="18" />
+        <span class="alert-content">{{ message }}</span>
+      </div>
+    }
+
+    <form class="stack" [formGroup]="form" (ngSubmit)="submit()">
+      <div class="stack-sm">
+        <div class="row-between">
+          <span class="field-label">Story image</span>
+          <label class="btn btn-secondary btn-sm upload-trigger">
+            <app-icon name="image" [size]="15" />
+            <span>{{ previewUrl() ? 'Replace image' : 'Choose image' }}</span>
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/gif"
+              (change)="onFileSelected($event)"
+            />
+          </label>
+        </div>
+
+        @if (previewUrl(); as url) {
+          <div class="story-preview">
+            <img [src]="url" alt="Story preview" />
+            @if (uploading()) {
+              <span class="badge status-badge">Uploading…</span>
+            } @else if (asset()) {
+              <span class="badge badge-success status-badge">Ready</span>
+            }
+          </div>
+        }
+      </div>
+
+      <div class="form-field">
+        <label for="story-caption">Caption (optional)</label>
+        <input
+          id="story-caption"
+          formControlName="caption"
+          maxlength="500"
+          placeholder="Add a short caption…"
+        />
+      </div>
+
+      <div class="form-field">
+        <label for="story-audience">Audience</label>
+        <select id="story-audience" formControlName="audience">
+          <option value="PUBLIC">Public (restricted if account is private)</option>
+          <option value="FRIENDS">Friends only</option>
+          <option value="FOLLOWERS">Followers only</option>
+          <option value="ONLY_ME">Only me</option>
+        </select>
+      </div>
+
+      <div class="row-end">
+        <a class="btn btn-secondary" routerLink="/">Cancel</a>
+        <button
+          type="submit"
+          class="btn btn-primary"
+          [disabled]="!asset() || uploading() || submitting()"
+        >
+          <app-icon name="send" [size]="16" />
+          <span>{{ submitting() ? 'Publishing…' : 'Publish story' }}</span>
+        </button>
+      </div>
+    </form>
+  </section>
+</div>

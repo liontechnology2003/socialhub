@@ -73,5 +73,32 @@ Browser SPA ──> API Gateway ──> auth-service (auth_db)
 - Feature pages: login/register, profile view (self and `/users/:userId` with
   privacy-aware restricted rendering and relationship actions), profile edit,
   privacy settings, connections management (friend requests, friends, follow
-  requests, followers/following, blocks), and an auth-aware home/navigation
-  shell.
+  requests, followers/following, blocks), post composer and post detail/comments,
+  and an auth-aware home/navigation shell.
+
+## Phase 3 additions — media and content
+
+- **Media Service (`media_db`)**: issues short-lived SigV4 presigned MinIO `PUT`
+  URLs (`ADR 0002`), validates uploaded bytes (magic bytes + `ImageIO`
+  dimensions for JPEG/PNG/GIF + SHA-256 checksum), emits `MediaReady` /
+  `MediaRejected` outbox events, and checks `content-service`
+  (`/internal/media/{mediaId}/visibility`) before issuing presigned `GET` URLs
+  to non-owners.
+- **Content Service (`content_db`)**: owns posts, media links, comments,
+  reactions, shares and reports. Enforces SRS BR-14–BR-25 via fail-closed HTTP
+  calls to `media-service`, `profile-service` and `social-graph-service`
+  (`/internal/users/{userId}/relationship-context`), and emits `PostPublished`,
+  `PostUpdated`, `PostDeleted`, `PostLiked` and `CommentCreated` outbox events.
+
+## Phase 4 additions — feed and stories
+
+- **Feed Service (`feed_db`)**: consumes `PostPublished`, `PostDeleted`,
+  `FriendshipEstablished`, `FriendshipRemoved`, `FollowAccepted`, `FollowRemoved`
+  and `UserBlocked` idempotently (`processed_event`, DLQ `feed.events.dlq`) to
+  maintain candidate `feed_entry` rows and `feed_edge` projections. Every
+  `GET /api/v1/feed` query re-authorizes candidates via `content-service` before
+  returning them (fail closed `503`).
+- **Story Service (`story_db`)**: owns 24-hour expiring image stories (`story`,
+  `story_view`), enforces visibility rules on `/api/v1/stories/feed` and view
+  recording, and answers `media-service` `/internal/media/{mediaId}/visibility`
+  for active story images.

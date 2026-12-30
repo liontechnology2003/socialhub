@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.socialhub.media.client.ContentAccessClient;
+import com.socialhub.media.client.StoryAccessClient;
 import com.socialhub.media.storage.ObjectStorage;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
@@ -68,6 +69,9 @@ class MediaApiTests {
 
     @MockitoBean
     private ContentAccessClient contentAccessClient;
+
+    @MockitoBean
+    private StoryAccessClient storyAccessClient;
 
     private MockMvc mockMvc;
 

@@ -6,8 +6,8 @@ The API Gateway routes the endpoint catalogue from SRS §10.2 to the owning
 services. Contracts are documented alongside the corresponding feature phases:
 
 - **Phase 2 (implemented):** [Auth, Profile and Social Graph endpoints](phase-2.md)
-- Phase 3: Media, Content endpoints
-- Phase 4: Feed, Story endpoints
+- **Phase 3 (implemented):** [Media and Content endpoints](phase-3.md)
+- **Phase 4 (implemented):** [Feed and Story endpoints](phase-4.md)
 - Phase 5: Notification, Messaging endpoints
 - Phase 6: Group endpoints
 

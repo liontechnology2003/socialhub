@@ -53,6 +53,27 @@ export const routes: Routes = [
       import('./features/connections/connections').then((module) => module.ConnectionsPage),
   },
   {
+    path: 'posts/new',
+    title: 'Create post · SocialHub',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/posts/create-post').then((module) => module.CreatePostPage),
+  },
+  {
+    path: 'posts/:postId',
+    title: 'Post · SocialHub',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/posts/post-detail').then((module) => module.PostDetailPage),
+  },
+  {
+    path: 'stories/new',
+    title: 'Publish story · SocialHub',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/stories/story-create').then((module) => module.StoryCreatePage),
+  },
+  {
     path: '**',
     redirectTo: '',
   },

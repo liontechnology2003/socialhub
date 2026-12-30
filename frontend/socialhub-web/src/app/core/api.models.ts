@@ -111,6 +111,164 @@ export interface ListResponse<T> {
   items: T[];
 }
 
+export interface PageResponse<T> {
+  items: T[];
+  nextCursor: string | null;
+  hasMore: boolean;
+}
+
+export type Audience = 'PUBLIC' | 'FRIENDS' | 'FOLLOWERS' | 'ONLY_ME';
+export type PostStatus = 'PUBLISHED' | 'HIDDEN' | 'REMOVED';
+export type ReactionType = 'LIKE' | 'LOVE' | 'HAHA' | 'WOW' | 'SAD' | 'ANGRY';
+export type ReportResourceType = 'POST' | 'COMMENT';
+export type ReportStatus = 'OPEN' | 'REVIEWING' | 'RESOLVED' | 'DISMISSED';
+
+export interface CreateUploadRequest {
+  contentType: string;
+  sizeBytes: number;
+}
+
+export interface UploadInitResponse {
+  uploadId: string;
+  mediaId: string;
+  uploadUrl: string;
+  method: string;
+  headers: Record<string, string>;
+  expiresAt: string;
+}
+
+export interface MediaAsset {
+  id: string;
+  ownerId: string;
+  mimeType: string | null;
+  sizeBytes: number | null;
+  width: number | null;
+  height: number | null;
+  checksum: string | null;
+  status: 'PENDING' | 'READY' | 'REJECTED';
+  createdAt: string;
+  url: string | null;
+}
+
+export interface AuthorSummary {
+  userId: string;
+  displayName: string;
+  accountVisibility: AccountVisibility;
+}
+
+export interface PostMedia {
+  id: string;
+  mimeType: string | null;
+  sizeBytes: number | null;
+  width: number | null;
+  height: number | null;
+  url: string | null;
+}
+
+export interface CommentItem {
+  id: string;
+  postId: string;
+  authorId: string;
+  parentCommentId: string | null;
+  body: string;
+  createdAt: string;
+  updatedAt: string;
+  edited: boolean;
+  viewerIsAuthor: boolean;
+}
+
+export interface PostItem {
+  id: string;
+  authorId: string;
+  author: AuthorSummary;
+  body: string | null;
+  audience: Audience;
+  status: PostStatus;
+  commentsEnabled: boolean;
+  media: PostMedia[];
+  reactionCounts: Record<string, number>;
+  reactionCount: number;
+  commentCount: number;
+  shareCount: number;
+  viewerReaction: ReactionType | null;
+  viewerIsAuthor: boolean;
+  comments: CommentItem[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreatePostRequest {
+  body?: string | null;
+  audience: Audience;
+  commentsEnabled?: boolean;
+  mediaIds?: string[];
+}
+
+export interface UpdatePostRequest {
+  body?: string | null;
+  audience?: Audience;
+  commentsEnabled?: boolean;
+  mediaIds?: string[];
+}
+
+export interface ReactionResponse {
+  postId: string;
+  userId: string;
+  reactionType: ReactionType;
+  reactionCounts: Record<string, number>;
+  reactionCount: number;
+}
+
+export interface ShareResponse {
+  id: string;
+  originalPostId: string;
+  userId: string;
+  message: string | null;
+  createdAt: string;
+}
+
+export interface ReportResponse {
+  id: string;
+  reporterId: string;
+  resourceType: ReportResourceType;
+  resourceId: string;
+  reason: string;
+  status: ReportStatus;
+  createdAt: string;
+}
+
+export interface CreateStoryRequest {
+  mediaId: string;
+  caption?: string | null;
+  audience: Audience;
+}
+
+export interface StoryItem {
+  id: string;
+  ownerId: string;
+  ownerDisplayName: string;
+  mediaId: string;
+  mediaUrl: string | null;
+  caption: string | null;
+  audience: Audience;
+  viewedByViewer: boolean;
+  viewCount: number;
+  viewerIsOwner: boolean;
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface StoryFeedResponse {
+  items: StoryItem[];
+}
+
+export interface StoryViewResponse {
+  storyId: string;
+  viewerId: string;
+  viewedAt: string;
+  viewCount: number;
+}
+
 export interface ApiErrorBody {
   timestamp?: string;
   status?: number;
@@ -118,5 +276,5 @@ export interface ApiErrorBody {
   message?: string;
   path?: string;
   correlationId?: string;
-  details?: Record<string, string>;
+  details?: Record<string, string> | string[];
 }

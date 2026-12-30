@@ -142,7 +142,11 @@
 
       @if (showOwnerActions()) {
         <div class="row profile-actions">
-          <a class="btn btn-primary" routerLink="/profile/edit">
+          <a class="btn btn-primary" routerLink="/posts/new">
+            <app-icon name="plus" [size]="16" />
+            <span>New post</span>
+          </a>
+          <a class="btn btn-secondary" routerLink="/profile/edit">
             <app-icon name="edit" [size]="16" />
             <span>Edit profile</span>
           </a>
@@ -266,4 +270,55 @@
       }
     </div>
   </section>
+
+  @if (auth.isAuthenticated()) {
+    <section class="card stack profile-posts">
+      <div class="row-between">
+        <h2>Posts</h2>
+        @if (showOwnerActions()) {
+          <a class="btn btn-secondary btn-sm" routerLink="/posts/new">
+            <app-icon name="plus" [size]="14" />
+            <span>Create post</span>
+          </a>
+        }
+      </div>
+
+      @if (loadingPosts() && posts().length === 0) {
+        <div class="skeleton skeleton-line"></div>
+      } @else if (posts().length === 0) {
+        <p class="muted">No visible posts yet.</p>
+      } @else {
+        <div class="stack-sm">
+          @for (post of posts(); track post.id) {
+            <a class="post-summary" [routerLink]="['/posts', post.id]">
+              <div class="row-between">
+                <span class="badge">{{ post.audience }}</span>
+                <span class="muted">{{ post.createdAt | date: 'medium' }}</span>
+              </div>
+              @if (post.body) {
+                <p class="post-summary-body">{{ post.body }}</p>
+              }
+              @if (post.media.length > 0 && post.media[0].url) {
+                <img [src]="post.media[0].url" alt="Post thumbnail" class="post-thumb" />
+              }
+              <div class="post-summary-stats">
+                <span>{{ post.reactionCount }} reactions</span>
+                <span>·</span>
+                <span>{{ post.commentCount }} comments</span>
+                <span>·</span>
+                <span>{{ post.shareCount }} shares</span>
+              </div>
+            </a>
+          }
+        </div>
+        @if (postsHasMore()) {
+          <div>
+            <button type="button" class="btn btn-secondary btn-sm" [disabled]="loadingPosts()" (click)="loadMorePosts()">
+              {{ loadingPosts() ? 'Loading…' : 'Load more' }}
+            </button>
+          </div>
+        }
+      }
+    </section>
+  }
 }

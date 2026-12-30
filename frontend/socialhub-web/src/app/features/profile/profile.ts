@@ -4,8 +4,15 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Observable, forkJoin } from 'rxjs';
 import { apiErrorMessage } from '../../core/api-error';
-import { AccountVisibility, MessagePermission, MyProfile, PublicProfile } from '../../core/api.models';
+import {
+  AccountVisibility,
+  MessagePermission,
+  MyProfile,
+  PostItem,
+  PublicProfile,
+} from '../../core/api.models';
 import { AuthService } from '../../core/auth.service';
+import { PostService } from '../../core/post.service';
 import { ProfileService } from '../../core/profile.service';
 import { SocialGraphService } from '../../core/social-graph.service';
 import { getAvatarTone, getInitials } from '../../shared/avatar-utils';
@@ -35,6 +42,7 @@ export class ProfilePage {
   private readonly destroyRef = inject(DestroyRef);
   protected readonly auth = inject(AuthService);
   private readonly profileService = inject(ProfileService);
+  private readonly postService = inject(PostService);
   private readonly social = inject(SocialGraphService);
 
   protected readonly initials = getInitials;
@@ -55,6 +63,11 @@ export class ProfilePage {
   protected readonly followPending = signal(false);
   protected readonly blocked = signal(false);
   protected readonly outgoingRequestId = signal<string | null>(null);
+
+  protected readonly posts = signal<PostItem[]>([]);
+  protected readonly loadingPosts = signal(false);
+  protected readonly postsNextCursor = signal<string | null>(null);
+  protected readonly postsHasMore = signal(false);
 
   protected readonly isSelf = computed(() => {
     const target = this.userId();
@@ -228,6 +241,9 @@ export class ProfilePage {
       next: (profile) => {
         this.profile.set(this.toViewModel(profile));
         this.loading.set(false);
+        if (this.auth.isAuthenticated()) {
+          this.loadPosts(profile.userId);
+        }
         if (target && this.auth.isAuthenticated() && !this.isSelf()) {
           this.loadRelationships(target);
         }
@@ -235,6 +251,30 @@ export class ProfilePage {
       error: (err) => {
         this.error.set(apiErrorMessage(err, 'Unable to load this profile.'));
         this.loading.set(false);
+      },
+    });
+  }
+
+  protected loadMorePosts(): void {
+    const p = this.profile();
+    const cursor = this.postsNextCursor();
+    if (!p || !cursor || this.loadingPosts()) {
+      return;
+    }
+    this.loadPosts(p.userId, cursor);
+  }
+
+  private loadPosts(authorId: string, cursor?: string | null): void {
+    this.loadingPosts.set(true);
+    this.postService.listByAuthor(authorId, cursor, 10).subscribe({
+      next: (page) => {
+        this.posts.update((existing) => (cursor ? [...existing, ...page.items] : page.items));
+        this.postsNextCursor.set(page.nextCursor);
+        this.postsHasMore.set(page.hasMore);
+        this.loadingPosts.set(false);
+      },
+      error: () => {
+        this.loadingPosts.set(false);
       },
     });
   }
@@ -279,6 +319,9 @@ export class ProfilePage {
     this.followPending.set(false);
     this.blocked.set(false);
     this.outgoingRequestId.set(null);
+    this.posts.set([]);
+    this.postsNextCursor.set(null);
+    this.postsHasMore.set(false);
   }
 
   private resetActions(): void {

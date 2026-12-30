@@ -30,7 +30,15 @@
       </div>
 
       <div class="row hero-actions">
-        <a class="btn btn-primary" routerLink="/profile">
+        <a class="btn btn-primary" routerLink="/posts/new">
+          <app-icon name="plus" [size]="16" />
+          <span>New post</span>
+        </a>
+        <a class="btn btn-secondary" routerLink="/stories/new">
+          <app-icon name="image" [size]="16" />
+          <span>Add story</span>
+        </a>
+        <a class="btn btn-secondary" routerLink="/profile">
           <app-icon name="user" [size]="16" />
           <span>View my profile</span>
         </a>
@@ -90,6 +98,115 @@
         </div>
         <app-icon name="arrow-right" [size]="16" class="stat-arrow" />
       </a>
+    </section>
+
+    <section class="card stack stories-card" aria-label="Active stories">
+      <div class="row-between">
+        <h2>Stories</h2>
+        <a class="btn btn-secondary btn-sm" routerLink="/stories/new">
+          <app-icon name="plus" [size]="14" />
+          <span>Publish story</span>
+        </a>
+      </div>
+
+      @if (stories().length === 0) {
+        <p class="muted">No active stories from your circle right now.</p>
+      } @else {
+        <div class="story-strip">
+          @for (story of stories(); track story.id) {
+            <button
+              type="button"
+              class="story-chip"
+              [class.unviewed]="!story.viewedByViewer"
+              (click)="openStory(story)"
+            >
+              <span
+                class="story-avatar"
+                [style.background]="avatarTone(story.ownerId).bg"
+                [style.color]="avatarTone(story.ownerId).fg"
+              >
+                {{ initials(story.ownerDisplayName) }}
+              </span>
+              <span class="story-name">{{ story.ownerDisplayName }}</span>
+            </button>
+          }
+        </div>
+      }
+
+      @if (activeStory(); as s) {
+        <div class="story-viewer stack-sm">
+          <div class="row-between">
+            <div>
+              <strong>{{ s.ownerDisplayName }}</strong>
+              <span class="muted"> · expires {{ s.expiresAt | date: 'short' }}</span>
+            </div>
+            <div class="row">
+              @if (s.viewerIsOwner) {
+                <span class="badge">{{ s.viewCount }} views</span>
+                <button type="button" class="btn btn-danger btn-sm" (click)="deleteStory(s.id)">
+                  Delete
+                </button>
+              }
+              <button type="button" class="btn btn-secondary btn-sm" (click)="closeStory()">
+                Close
+              </button>
+            </div>
+          </div>
+          @if (s.mediaUrl) {
+            <img [src]="s.mediaUrl" [alt]="s.caption || 'Story image'" class="story-image" />
+          }
+          @if (s.caption) {
+            <p class="story-caption">{{ s.caption }}</p>
+          }
+        </div>
+      }
+    </section>
+
+    <section class="card stack feed-card" aria-label="Home feed">
+      <div class="row-between">
+        <h2>Home feed</h2>
+        <a class="btn btn-secondary btn-sm" routerLink="/posts/new">
+          <app-icon name="plus" [size]="14" />
+          <span>New post</span>
+        </a>
+      </div>
+
+      @if (loadingFeed() && feedPosts().length === 0) {
+        <div class="skeleton skeleton-line"></div>
+      } @else if (feedPosts().length === 0) {
+        <p class="muted">Your feed is empty. Connect with friends or publish a post to get started.</p>
+      } @else {
+        <div class="stack-sm">
+          @for (post of feedPosts(); track post.id) {
+            <a class="feed-post-card" [routerLink]="['/posts', post.id]">
+              <div class="row-between">
+                <strong>{{ post.author.displayName }}</strong>
+                <span class="muted">{{ post.createdAt | date: 'medium' }} · {{ post.audience }}</span>
+              </div>
+              @if (post.body) {
+                <p class="feed-post-body">{{ post.body }}</p>
+              }
+              @if (post.media.length > 0 && post.media[0].url) {
+                <img [src]="post.media[0].url" alt="Post attachment" class="feed-post-image" />
+              }
+              <div class="feed-post-stats">
+                <span>{{ post.reactionCount }} reactions</span>
+                <span>·</span>
+                <span>{{ post.commentCount }} comments</span>
+                <span>·</span>
+                <span>{{ post.shareCount }} shares</span>
+              </div>
+            </a>
+          }
+        </div>
+        @if (feedHasMore()) {
+          <div>
+            <button type="button" class="btn btn-secondary btn-sm" [disabled]="loadingFeed()" (click)="loadMoreFeed()">
+              {{ loadingFeed() ? 'Loading…' : 'Load more' }}
+            </button>
+          </div>
+        }
+      }
     </section>
 
     <section class="card lookup-card">

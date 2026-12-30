@@ -28,7 +28,7 @@ spring:
             - id: content-service
               uri: ${CONTENT_SERVICE_URI:http://localhost:8085}
               predicates:
-                - Path=/api/v1/posts/**,/api/v1/comments/**
+                - Path=/api/v1/posts,/api/v1/posts/**,/api/v1/comments/**,/api/v1/reports,/api/v1/reports/**
             - id: feed-service
               uri: ${FEED_SERVICE_URI:http://localhost:8086}
               predicates:
@@ -36,7 +36,7 @@ spring:
             - id: story-service
               uri: ${STORY_SERVICE_URI:http://localhost:8087}
               predicates:
-                - Path=/api/v1/stories/**
+                - Path=/api/v1/stories,/api/v1/stories/**
             - id: messaging-service
               uri: ${MESSAGING_SERVICE_URI:http://localhost:8088}
               predicates:

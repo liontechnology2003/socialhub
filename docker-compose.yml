@@ -202,9 +202,12 @@ services:
       DB_USERNAME: media_user
       DB_PASSWORD: media_password
       MINIO_ENDPOINT: http://minio:9000
+      MINIO_PUBLIC_ENDPOINT: http://localhost:${MINIO_PORT:-9000}
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-socialhub_minio}
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-socialhub_minio_dev_password}
       MINIO_BUCKET: ${MINIO_BUCKET:-socialhub-media}
+      CONTENT_SERVICE_URI: http://content-service:8085
+      STORY_SERVICE_URI: http://story-service:8087
     ports:
       - "8084:8084"
     depends_on:
@@ -227,6 +230,9 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/content_db
       DB_USERNAME: content_user
       DB_PASSWORD: content_password
+      MEDIA_SERVICE_URI: http://media-service:8084
+      PROFILE_SERVICE_URI: http://profile-service:8082
+      SOCIAL_GRAPH_SERVICE_URI: http://social-graph-service:8083
     ports:
       - "8085:8085"
     depends_on:
@@ -234,6 +240,12 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      profile-service:
+        condition: service_started
+      social-graph-service:
+        condition: service_started
+      media-service:
+        condition: service_started
     networks:
       - socialhub
 
@@ -247,6 +259,7 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/feed_db
       DB_USERNAME: feed_user
       DB_PASSWORD: feed_password
+      CONTENT_SERVICE_URI: http://content-service:8085
     ports:
       - "8086:8086"
     depends_on:
@@ -254,6 +267,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      content-service:
+        condition: service_started
     networks:
       - socialhub
 
@@ -267,6 +282,9 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/story_db
       DB_USERNAME: story_user
       DB_PASSWORD: story_password
+      MEDIA_SERVICE_URI: http://media-service:8084
+      PROFILE_SERVICE_URI: http://profile-service:8082
+      SOCIAL_GRAPH_SERVICE_URI: http://social-graph-service:8083
     ports:
       - "8087:8087"
     depends_on:
@@ -274,6 +292,12 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      media-service:
+        condition: service_started
+      profile-service:
+        condition: service_started
+      social-graph-service:
+        condition: service_started
     networks:
       - socialhub
 
@@ -334,6 +358,19 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+    networks:
+      - socialhub
+
+  frontend:
+    profiles: ["apps"]
+    build:
+      context: frontend/socialhub-web
+      dockerfile: Dockerfile
+    ports:
+      - "${FRONTEND_PORT:-4200}:80"
+    depends_on:
+      api-gateway:
+        condition: service_started
     networks:
       - socialhub
 

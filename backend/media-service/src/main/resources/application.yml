@@ -59,6 +59,7 @@ socialhub:
     region: ${MINIO_REGION:us-east-1}
   clients:
     content-service-url: ${CONTENT_SERVICE_URI:http://localhost:8085}
+    story-service-url: ${STORY_SERVICE_URI:http://localhost:8087}
 
 logging:
   structured:

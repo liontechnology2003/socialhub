@@ -1,6 +1,7 @@
 package com.socialhub.media.service;
 
 import com.socialhub.media.client.ContentAccessClient;
+import com.socialhub.media.client.StoryAccessClient;
 import com.socialhub.media.config.MediaProperties;
 import com.socialhub.media.domain.MediaAsset;
 import com.socialhub.media.domain.MediaStatus;
@@ -40,6 +41,7 @@ public class MediaService {
     private final MediaProperties properties;
     private final ImageValidator imageValidator;
     private final ContentAccessClient contentAccessClient;
+    private final StoryAccessClient storyAccessClient;
 
     public MediaService(
             MediaAssetRepository assetRepository,
@@ -48,7 +50,8 @@ public class MediaService {
             OutboxService outboxService,
             MediaProperties properties,
             ImageValidator imageValidator,
-            ContentAccessClient contentAccessClient) {
+            ContentAccessClient contentAccessClient,
+            StoryAccessClient storyAccessClient) {
         this.assetRepository = assetRepository;
         this.uploadRepository = uploadRepository;
         this.objectStorage = objectStorage;
@@ -56,6 +59,7 @@ public class MediaService {
         this.properties = properties;
         this.imageValidator = imageValidator;
         this.contentAccessClient = contentAccessClient;
+        this.storyAccessClient = storyAccessClient;
     }
 
     @Transactional
@@ -195,7 +199,8 @@ public class MediaService {
         if (asset.getStatus() != MediaStatus.READY) {
             throw mediaNotFound();
         }
-        if (!contentAccessClient.canViewMedia(mediaId, viewerId)) {
+        if (!contentAccessClient.canViewMedia(mediaId, viewerId)
+                && !storyAccessClient.canViewMedia(mediaId, viewerId)) {
             throw mediaNotFound();
         }
         return toResponse(asset, true);

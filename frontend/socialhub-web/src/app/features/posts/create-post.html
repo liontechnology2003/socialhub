@@ -1,0 +1,111 @@
+<div class="page-narrow stack">
+  <div class="page-header">
+    <div>
+      <h1>Create post</h1>
+      <p class="muted">Share text or up to 4 images with your chosen audience.</p>
+    </div>
+    <a class="btn btn-secondary btn-sm" routerLink="/profile">
+      <app-icon name="arrow-left" [size]="15" />
+      <span>Back to profile</span>
+    </a>
+  </div>
+
+  <section class="card stack">
+    @if (error(); as message) {
+      <div class="alert alert-error" role="alert">
+        <app-icon name="alert-circle" [size]="18" />
+        <span class="alert-content">{{ message }}</span>
+      </div>
+    }
+
+    <form class="stack" [formGroup]="form" (ngSubmit)="submit()">
+      <div class="form-field">
+        <label for="post-body">What's on your mind?</label>
+        <textarea
+          id="post-body"
+          rows="5"
+          maxlength="2000"
+          formControlName="body"
+          placeholder="Write a caption or update…"
+        ></textarea>
+        <div class="field-meta">
+          <span class="hint">Up to 2,000 characters.</span>
+          <span class="muted">{{ form.controls.body.value.length }}/2000</span>
+        </div>
+      </div>
+
+      <div class="composer-row">
+        <div class="form-field">
+          <label for="post-audience">Audience</label>
+          <select id="post-audience" formControlName="audience">
+            <option value="PUBLIC">Public (restricted if account is private)</option>
+            <option value="FRIENDS">Friends only</option>
+            <option value="FOLLOWERS">Followers only</option>
+            <option value="ONLY_ME">Only me</option>
+          </select>
+        </div>
+
+        <label class="toggle-field">
+          <input type="checkbox" formControlName="commentsEnabled" />
+          <span>Allow comments</span>
+        </label>
+      </div>
+
+      <div class="stack-sm">
+        <div class="row-between">
+          <span class="field-label">Images ({{ uploads().length }}/4)</span>
+          <label class="btn btn-secondary btn-sm upload-trigger" [class.disabled]="uploads().length >= 4">
+            <app-icon name="image" [size]="15" />
+            <span>Add images</span>
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/gif"
+              multiple
+              [disabled]="uploads().length >= 4"
+              (change)="onFilesSelected($event)"
+            />
+          </label>
+        </div>
+
+        @if (uploads().length > 0) {
+          <div class="upload-grid">
+            @for (item of uploads(); track item.localId) {
+              <div class="upload-tile">
+                <img [src]="item.previewUrl" [alt]="item.fileName" />
+                <button
+                  type="button"
+                  class="remove-upload"
+                  (click)="removeUpload(item.localId)"
+                  [attr.aria-label]="'Remove ' + item.fileName"
+                >
+                  <app-icon name="x" [size]="14" />
+                </button>
+                <div class="upload-status">
+                  @if (item.status === 'uploading') {
+                    <span class="badge">Uploading…</span>
+                  } @else if (item.status === 'ready') {
+                    <span class="badge badge-success">Ready</span>
+                  } @else {
+                    <span class="badge badge-danger">{{ item.error || 'Failed' }}</span>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </div>
+
+      <div class="row-end">
+        <a class="btn btn-secondary" routerLink="/profile">Cancel</a>
+        <button
+          type="submit"
+          class="btn btn-primary"
+          [disabled]="submitting() || hasPendingUploads()"
+        >
+          <app-icon name="send" [size]="16" />
+          <span>{{ submitting() ? 'Publishing…' : 'Publish post' }}</span>
+        </button>
+      </div>
+    </form>
+  </section>
+</div>

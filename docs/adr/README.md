@@ -24,6 +24,7 @@ Phase 1 implementation choices to record as ADRs if desired:
 | ADR | Title | Status |
 |---|---|---|
 | [0001](0001-refresh-token-cookie-and-jwt-access-tokens.md) | JWT access tokens with rotating refresh-token cookies | Accepted (Phase 2) |
+| [0002](0002-media-upload-and-access.md) | Direct presigned MinIO uploads and content-authorized media access | Accepted (Phase 3) |
 
 ## Phase 2 implementation choices
 

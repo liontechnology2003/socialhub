@@ -1,0 +1,38 @@
+.field-label {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.upload-trigger {
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+
+  input[type='file'] {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+}
+
+.story-preview {
+  position: relative;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+  max-height: 22rem;
+
+  img {
+    width: 100%;
+    max-height: 22rem;
+    object-fit: cover;
+    display: block;
+  }
+}
+
+.status-badge {
+  position: absolute;
+  left: 0.65rem;
+  bottom: 0.65rem;
+}
