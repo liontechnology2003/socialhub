@@ -15,19 +15,20 @@ development). JSON request/response bodies. UUIDs are canonical strings.
 
   ```json
   {
-    "timestamp": "2026-12-30T12:00:00Z",
-    "status": 400,
-    "error": "Bad Request",
     "code": "VALIDATION_ERROR",
     "message": "Request validation failed.",
-    "path": "/api/v1/auth/register",
-    "correlationId": "…",
-    "details": { "email": "Email must be a valid email address." }
+    "traceId": "0f7f7f6e-5b1f-4f5e-9a4a-2f0f6a8c9d10",
+    "timestamp": "2026-12-30T12:00:00Z",
+    "details": ["email: must be a valid email address"]
   }
   ```
 
-- **Correlation:** clients may send `X-Correlation-Id`; the gateway and services
-  propagate it into logs and error responses.
+  `traceId` carries the request correlation ID (from `X-Correlation-Id`).
+  Validation failures list one `"field: message"` string per violation in
+  `details`; other errors return an empty list.
+
+- **Correlation:** clients may send `X-Correlation-Id` (or the gateway generates
+  one); it is propagated in logs and echoed as `traceId` in error responses.
 
 ## Common error codes
 

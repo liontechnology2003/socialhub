@@ -6,6 +6,7 @@ import com.socialhub.platform.common.web.ApiException;
 import com.socialhub.socialgraph.domain.FriendRequest;
 import com.socialhub.socialgraph.domain.FriendRequestStatus;
 import com.socialhub.socialgraph.domain.Friendship;
+import com.socialhub.socialgraph.domain.UuidOrder;
 import com.socialhub.socialgraph.repository.FriendRequestRepository;
 import com.socialhub.socialgraph.repository.FriendshipRepository;
 import com.socialhub.socialgraph.repository.UserBlockRepository;
@@ -186,9 +187,8 @@ public class FriendshipService {
     }
 
     private java.util.Optional<Friendship> findFriendship(UUID first, UUID second) {
-        UUID low = first.compareTo(second) < 0 ? first : second;
-        UUID high = first.compareTo(second) < 0 ? second : first;
-        return friendshipRepository.findByUserLowIdAndUserHighId(low, high);
+        return friendshipRepository.findByUserLowIdAndUserHighId(
+                UuidOrder.low(first, second), UuidOrder.high(first, second));
     }
 
     private FriendRequest requireRequest(UUID requestId) {

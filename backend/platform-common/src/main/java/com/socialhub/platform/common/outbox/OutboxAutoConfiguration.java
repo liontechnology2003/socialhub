@@ -10,7 +10,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
+import org.springframework.boot.rabbitmq.autoconfigure.RabbitAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
@@ -19,7 +21,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * {@code socialhub.outbox.enabled=true}. Entities in the service package and
  * the shared outbox entity are scanned together.
  */
-@AutoConfiguration
+@AutoConfiguration(after = {HibernateJpaAutoConfiguration.class, RabbitAutoConfiguration.class})
 @ConditionalOnClass({EntityManager.class, RabbitTemplate.class})
 @ConditionalOnProperty(prefix = "socialhub.outbox", name = "enabled", havingValue = "true")
 @EntityScan(basePackages = "com.socialhub")
@@ -43,7 +45,7 @@ public class OutboxAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    @ConditionalOnBean({RabbitTemplate.class, EntityManager.class})
+    @ConditionalOnBean(RabbitTemplate.class)
     @ConditionalOnProperty(
             prefix = "socialhub.outbox",
             name = "publisher-enabled",

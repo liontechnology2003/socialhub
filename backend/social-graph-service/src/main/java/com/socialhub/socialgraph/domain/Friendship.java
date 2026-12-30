@@ -33,9 +33,7 @@ public class Friendship {
     }
 
     public static Friendship between(UUID id, UUID first, UUID second, Instant createdAt) {
-        UUID low = first.compareTo(second) < 0 ? first : second;
-        UUID high = first.compareTo(second) < 0 ? second : first;
-        return new Friendship(id, low, high, createdAt);
+        return new Friendship(id, UuidOrder.low(first, second), UuidOrder.high(first, second), createdAt);
     }
 
     public UUID getId() {

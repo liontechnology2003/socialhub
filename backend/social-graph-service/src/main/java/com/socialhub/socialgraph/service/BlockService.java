@@ -10,6 +10,7 @@ import com.socialhub.socialgraph.domain.FriendRequestStatus;
 import com.socialhub.socialgraph.domain.Friendship;
 import com.socialhub.socialgraph.domain.UserBlock;
 import com.socialhub.socialgraph.domain.UserBlockId;
+import com.socialhub.socialgraph.domain.UuidOrder;
 import com.socialhub.socialgraph.repository.FollowRelationshipRepository;
 import com.socialhub.socialgraph.repository.FriendRequestRepository;
 import com.socialhub.socialgraph.repository.FriendshipRepository;
@@ -67,8 +68,8 @@ public class BlockService {
             outboxService.enqueue("UserBlocked", blockerId, payload);
         }
 
-        UUID low = blockerId.compareTo(targetId) < 0 ? blockerId : targetId;
-        UUID high = blockerId.compareTo(targetId) < 0 ? targetId : blockerId;
+        UUID low = UuidOrder.low(blockerId, targetId);
+        UUID high = UuidOrder.high(blockerId, targetId);
         friendshipRepository.findByUserLowIdAndUserHighId(low, high).ifPresent(friendship -> {
             friendshipRepository.delete(friendship);
             Map<String, Object> payload = new LinkedHashMap<>();
