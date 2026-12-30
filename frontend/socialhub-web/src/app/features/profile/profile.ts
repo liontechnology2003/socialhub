@@ -2,7 +2,7 @@ import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { Observable, forkJoin } from 'rxjs';
+import { Observable, forkJoin, switchMap } from 'rxjs';
 import { apiErrorMessage } from '../../core/api-error';
 import {
   AccountVisibility,
@@ -234,7 +234,7 @@ export class ProfilePage {
     this.resetRelationships();
 
     const request$: Observable<PublicProfile | MyProfile> = target
-      ? this.profileService.getPublicProfile(target)
+      ? this.resolveAndLoadProfile(target)
       : this.profileService.getMyProfile();
 
     request$.subscribe({
@@ -253,6 +253,19 @@ export class ProfilePage {
         this.loading.set(false);
       },
     });
+  }
+
+  /** Resolves a username to UUID if needed, then loads the public profile. */
+  private resolveAndLoadProfile(target: string): Observable<PublicProfile> {
+    // Check if target is already a UUID
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (uuidRegex.test(target)) {
+      return this.profileService.getPublicProfile(target);
+    }
+    // Resolve username to UUID first
+    return this.auth.resolveUsernameToUuid(target).pipe(
+      switchMap((uuid) => this.profileService.getPublicProfile(uuid)),
+    );
   }
 
   protected loadMorePosts(): void {

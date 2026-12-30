@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { Observable, catchError, finalize, of, shareReplay, tap } from 'rxjs';
+import { Observable, catchError, finalize, of, shareReplay, tap, switchMap } from 'rxjs';
 import { AuthResponse, LoginRequest, RegisterRequest, UserSummary } from './api.models';
 
 /**
@@ -84,5 +84,12 @@ export class AuthService {
   private clearSession(): void {
     this.accessToken.set(null);
     this.user.set(null);
+  }
+
+  /** Resolves a username to a user UUID. Returns the UUID if found. */
+  resolveUsernameToUuid(username: string): Observable<string> {
+    return this.http.get<string>(
+      `/api/v1/auth/users/by-username/${encodeURIComponent(username)}`,
+    );
   }
 }

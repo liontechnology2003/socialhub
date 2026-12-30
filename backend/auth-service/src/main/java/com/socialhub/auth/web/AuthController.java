@@ -7,14 +7,18 @@ import com.socialhub.auth.web.dto.AuthResponse;
 import com.socialhub.auth.web.dto.LoginRequest;
 import com.socialhub.auth.web.dto.RegisterRequest;
 import com.socialhub.auth.web.dto.UserSummary;
+import com.socialhub.platform.common.web.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.time.Duration;
+import java.util.UUID;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CookieValue;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -29,12 +33,15 @@ public class AuthController {
     private final AuthService authService;
     private final AuthRateLimiter rateLimiter;
     private final AuthProperties properties;
+    private final com.socialhub.auth.repository.AuthUserRepository userRepository;
 
     public AuthController(
-            AuthService authService, AuthRateLimiter rateLimiter, AuthProperties properties) {
+            AuthService authService, AuthRateLimiter rateLimiter, AuthProperties properties,
+            com.socialhub.auth.repository.AuthUserRepository userRepository) {
         this.authService = authService;
         this.rateLimiter = rateLimiter;
         this.properties = properties;
+        this.userRepository = userRepository;
     }
 
     @PostMapping("/register")
@@ -89,6 +96,15 @@ public class AuthController {
                 .path("/api/v1/auth")
                 .maxAge(maxAge)
                 .build();
+    }
+
+    @GetMapping("/users/by-username/{username}")
+    public ResponseEntity<UUID> getUserIdByUsername(@PathVariable String username) {
+        String normalizedUsername = username.trim().toLowerCase(java.util.Locale.ROOT);
+        return userRepository.findByNormalizedUsername(normalizedUsername)
+                .map(user -> ResponseEntity.ok(user.getId()))
+                .orElseThrow(() -> new ApiException(
+                        HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
     }
 
     private static String clientKey(HttpServletRequest request) {
