@@ -1,46 +1,126 @@
 <div class="page-header">
   <div>
-    <h1>Edit profile</h1>
+    <div class="row">
+      <h1>Edit profile</h1>
+      @if (form.dirty && !loading()) {
+        <span class="badge badge-warning">Unsaved changes</span>
+      }
+    </div>
     <p>Update how other people see you on SocialHub.</p>
   </div>
-  <a class="btn btn-secondary" routerLink="/profile">Back to profile</a>
+  <a class="btn btn-secondary" routerLink="/profile">
+    <app-icon name="arrow-left" [size]="16" />
+    <span>Back to profile</span>
+  </a>
 </div>
 
-<section class="card page-card stack">
-  @if (loading()) {
-    <p class="muted">Loading your profile…</p>
-  } @else {
-    @if (error(); as message) {
-      <div class="alert alert-error" role="alert">{{ message }}</div>
-    }
-    @if (success(); as message) {
-      <div class="alert alert-success" role="status">{{ message }}</div>
-    }
+<div class="edit-layout">
+  <section class="card stack">
+    @if (loading()) {
+      <div class="stack" aria-label="Loading profile form">
+        <div class="skeleton skeleton-line-sm"></div>
+        <div class="skeleton" style="height: 2.5rem"></div>
+        <div class="skeleton skeleton-line-sm"></div>
+        <div class="skeleton" style="height: 6.5rem"></div>
+      </div>
+    } @else {
+      @if (error(); as message) {
+        <div class="alert alert-error" role="alert">
+          <app-icon name="alert-circle" [size]="18" />
+          <span class="alert-content">{{ message }}</span>
+        </div>
+      }
+      @if (success(); as message) {
+        <div class="alert alert-success" role="status">
+          <app-icon name="check-circle" [size]="18" />
+          <span class="alert-content">{{ message }}</span>
+        </div>
+      }
 
-    <form class="stack" [formGroup]="form" (ngSubmit)="save()" novalidate>
-      <div class="form-field">
-        <label for="displayName">Display name</label>
-        <input id="displayName" formControlName="displayName" autocomplete="name" />
-        @if (form.controls.displayName.touched && form.controls.displayName.invalid) {
-          <span class="field-error">Display name is required and can be up to 100 characters.</span>
+      <form class="stack" [formGroup]="form" (ngSubmit)="save()" novalidate>
+        <div class="form-field">
+          <div class="label-row">
+            <label for="displayName">Display name</label>
+            <span
+              class="char-count"
+              [class.near-limit]="displayNameValue().length >= 85 && displayNameValue().length < 100"
+              [class.at-limit]="displayNameValue().length >= 100"
+            >
+              {{ displayNameValue().length }} / 100
+            </span>
+          </div>
+          <input
+            id="displayName"
+            formControlName="displayName"
+            autocomplete="name"
+            placeholder="Your display name"
+          />
+          @if (form.controls.displayName.touched && form.controls.displayName.invalid) {
+            <span class="field-error">Display name is required and can be up to 100 characters.</span>
+          }
+        </div>
+
+        <div class="form-field">
+          <div class="label-row">
+            <label for="bio">Bio</label>
+            <span
+              class="char-count"
+              [class.near-limit]="bioValue().length >= 425 && bioValue().length < 500"
+              [class.at-limit]="bioValue().length >= 500"
+            >
+              {{ bioValue().length }} / 500
+            </span>
+          </div>
+          <textarea
+            id="bio"
+            formControlName="bio"
+            rows="4"
+            placeholder="Tell people a little about yourself…"
+          ></textarea>
+          <span class="hint">Visible on your profile according to your account privacy settings.</span>
+          @if (form.controls.bio.touched && form.controls.bio.hasError('maxlength')) {
+            <span class="field-error">Bio must be at most 500 characters.</span>
+          }
+        </div>
+
+        <div class="row">
+          <button type="submit" class="btn btn-primary" [disabled]="saving()">
+            @if (saving()) {
+              <span class="spinner" aria-hidden="true"></span>
+              <span>Saving…</span>
+            } @else {
+              <app-icon name="check" [size]="16" />
+              <span>Save changes</span>
+            }
+          </button>
+          <a class="btn btn-secondary" routerLink="/profile">Cancel</a>
+        </div>
+      </form>
+    }
+  </section>
+
+  <aside class="card preview-card stack" aria-label="Live profile preview">
+    <span class="preview-label">Live preview</span>
+    <div class="preview-header">
+      <div
+        class="preview-avatar"
+        aria-hidden="true"
+        [style.background]="avatarTone(auth.currentUser()?.id).bg"
+        [style.color]="avatarTone(auth.currentUser()?.id).fg"
+      >
+        {{ initials(previewName()) }}
+      </div>
+      <div class="preview-identity">
+        <strong>{{ previewName() }}</strong>
+        @if (auth.currentUser(); as me) {
+          <span class="muted">&#64;{{ me.username }}</span>
         }
       </div>
-
-      <div class="form-field">
-        <label for="bio">Bio</label>
-        <textarea id="bio" formControlName="bio" rows="4"></textarea>
-        <span class="hint">Up to 500 characters.</span>
-        @if (form.controls.bio.touched && form.controls.bio.hasError('maxlength')) {
-          <span class="field-error">Bio must be at most 500 characters.</span>
-        }
-      </div>
-
-      <div class="row">
-        <button type="submit" class="btn btn-primary" [disabled]="saving()">
-          {{ saving() ? 'Saving…' : 'Save changes' }}
-        </button>
-        <a class="btn btn-secondary" routerLink="/profile">Cancel</a>
-      </div>
-    </form>
-  }
-</section>
+    </div>
+    @if (previewBio()) {
+      <p class="preview-bio">{{ previewBio() }}</p>
+    } @else {
+      <p class="muted preview-bio-empty">Your bio preview will appear here as you type.</p>
+    }
+  </aside>
+</div>

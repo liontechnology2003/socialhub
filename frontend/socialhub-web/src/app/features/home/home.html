@@ -1,24 +1,166 @@
-<section class="home card stack">
-  @if (auth.isAuthenticated()) {
-    <h1>Welcome back, {{ auth.currentUser()?.username }}</h1>
-    <p class="muted">
-      Your SocialHub account is ready. Update your profile, adjust your privacy or manage your
-      connections.
-    </p>
-    <div class="row">
-      <a class="btn btn-primary" routerLink="/profile">View my profile</a>
-      <a class="btn btn-secondary" routerLink="/connections">Manage connections</a>
-      <a class="btn btn-secondary" routerLink="/profile/edit">Edit profile</a>
-    </div>
-  } @else {
-    <h1>Welcome to SocialHub</h1>
-    <p class="muted">
-      Connect with friends, share updates and stay in control of your privacy. Create an account or
-      sign in to get started.
-    </p>
-    <div class="row">
-      <a class="btn btn-primary" routerLink="/register">Create account</a>
-      <a class="btn btn-secondary" routerLink="/login">Sign in</a>
-    </div>
-  }
-</section>
+@if (auth.isAuthenticated()) {
+  @let user = auth.currentUser();
+  <div class="stack home-dashboard">
+    <section class="card hero-card">
+      <div class="hero-identity">
+        @if (user) {
+          <div
+            class="hero-avatar"
+            aria-hidden="true"
+            [style.background]="avatarTone(user.id).bg"
+            [style.color]="avatarTone(user.id).fg"
+          >
+            {{ initials(summary()?.profile?.displayName || user.username) }}
+          </div>
+        }
+        <div class="hero-copy">
+          <div class="row">
+            <h1>Welcome back, {{ summary()?.profile?.displayName || user?.username }}</h1>
+            @if (summary()?.profile; as p) {
+              <span class="badge" [class.badge-primary]="p.accountVisibility === 'PUBLIC'">
+                <app-icon [name]="p.accountVisibility === 'PRIVATE' ? 'lock' : 'globe'" [size]="12" />
+                {{ p.accountVisibility === 'PRIVATE' ? 'Private' : 'Public' }}
+              </span>
+            }
+          </div>
+          <p class="muted">
+            Your SocialHub space is ready. Check incoming requests, customize your profile, or fine-tune who can reach you.
+          </p>
+        </div>
+      </div>
+
+      <div class="row hero-actions">
+        <a class="btn btn-primary" routerLink="/profile">
+          <app-icon name="user" [size]="16" />
+          <span>View my profile</span>
+        </a>
+        <a class="btn btn-secondary" routerLink="/profile/edit">
+          <app-icon name="edit" [size]="16" />
+          <span>Edit profile</span>
+        </a>
+        <a class="btn btn-secondary" routerLink="/profile/privacy">
+          <app-icon name="shield" [size]="16" />
+          <span>Privacy settings</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="stats-grid" aria-label="Account overview">
+      <a class="card stat-card" routerLink="/connections" [queryParams]="{ tab: 'friends' }">
+        <div class="stat-icon stat-icon-indigo">
+          <app-icon name="user-check" [size]="19" />
+        </div>
+        <div class="stat-body">
+          <span class="stat-label">Friends</span>
+          @if (loadingSummary()) {
+            <span class="skeleton stat-skeleton" aria-hidden="true"></span>
+          } @else {
+            <strong class="stat-value">{{ summary()?.friendsCount ?? 0 }}</strong>
+          }
+        </div>
+        <app-icon name="arrow-right" [size]="16" class="stat-arrow" />
+      </a>
+
+      <a class="card stat-card" routerLink="/connections" [queryParams]="{ tab: 'followers' }">
+        <div class="stat-icon stat-icon-sky">
+          <app-icon name="users" [size]="19" />
+        </div>
+        <div class="stat-body">
+          <span class="stat-label">Followers</span>
+          @if (loadingSummary()) {
+            <span class="skeleton stat-skeleton" aria-hidden="true"></span>
+          } @else {
+            <strong class="stat-value">{{ summary()?.followersCount ?? 0 }}</strong>
+          }
+        </div>
+        <app-icon name="arrow-right" [size]="16" class="stat-arrow" />
+      </a>
+
+      <a class="card stat-card" routerLink="/connections" [queryParams]="{ tab: 'requests' }">
+        <div class="stat-icon stat-icon-amber">
+          <app-icon name="clock" [size]="19" />
+        </div>
+        <div class="stat-body">
+          <span class="stat-label">Pending requests</span>
+          @if (loadingSummary()) {
+            <span class="skeleton stat-skeleton" aria-hidden="true"></span>
+          } @else {
+            <strong class="stat-value">{{ summary()?.pendingCount ?? 0 }}</strong>
+          }
+        </div>
+        <app-icon name="arrow-right" [size]="16" class="stat-arrow" />
+      </a>
+    </section>
+
+    <section class="card lookup-card">
+      <div class="lookup-copy">
+        <h2>Visit a member profile</h2>
+        <p class="muted">Have a user ID? Jump directly to their profile to follow, add as a friend, or view details.</p>
+      </div>
+      <form class="lookup-form" [formGroup]="lookupForm" (ngSubmit)="openUserProfile()">
+        <div class="form-field lookup-input">
+          <label class="sr-only" for="home-user-lookup">User ID</label>
+          <input
+            id="home-user-lookup"
+            formControlName="userId"
+            placeholder="Paste a user ID (e.g. UUID)…"
+            autocomplete="off"
+          />
+        </div>
+        <button type="submit" class="btn btn-secondary">
+          <app-icon name="search" [size]="16" />
+          <span>Open profile</span>
+        </button>
+      </form>
+    </section>
+  </div>
+} @else {
+  <div class="stack home-guest">
+    <section class="card guest-hero">
+      <span class="badge badge-primary">
+        <app-icon name="sparkles" [size]="13" />
+        <span>Private-by-design social network</span>
+      </span>
+      <h1>Connect on your terms with SocialHub</h1>
+      <p class="muted guest-subtitle">
+        Build genuine connections with friends and followers while keeping full control over who can view your profile and message you.
+      </p>
+      <div class="row">
+        <a class="btn btn-primary" routerLink="/register">
+          <app-icon name="user-plus" [size]="16" />
+          <span>Create account</span>
+        </a>
+        <a class="btn btn-secondary" routerLink="/login">
+          <app-icon name="log-in" [size]="16" />
+          <span>Sign in</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="pillars-grid" aria-label="Key features">
+      <article class="card pillar-card">
+        <div class="pillar-icon">
+          <app-icon name="users" [size]="20" />
+        </div>
+        <h2>Friends & followers</h2>
+        <p class="muted">Approve friend requests, manage follow requests on private accounts, and curate your circle.</p>
+      </article>
+
+      <article class="card pillar-card">
+        <div class="pillar-icon">
+          <app-icon name="shield" [size]="20" />
+        </div>
+        <h2>Granular privacy</h2>
+        <p class="muted">Switch between public and private visibility, limit incoming messages, and toggle activity status.</p>
+      </article>
+
+      <article class="card pillar-card">
+        <div class="pillar-icon">
+          <app-icon name="user" [size]="20" />
+        </div>
+        <h2>Clean profiles</h2>
+        <p class="muted">Share your display name and bio with clear boundaries for visitors and approved followers.</p>
+      </article>
+    </section>
+  </div>
+}

@@ -20,6 +20,15 @@ spring:
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USERNAME:socialhub}
     password: ${RABBITMQ_PASSWORD:socialhub_dev_password}
+    listener:
+      simple:
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 500ms
+          multiplier: 2
+          max-interval: 5s
 
 management:
   endpoints:
@@ -43,7 +52,16 @@ info:
 socialhub:
   security:
     secret: ${JWT_SECRET:socialhub-local-dev-jwt-secret-change-me-0123456789}
-
+  outbox:
+    enabled: true
+  content:
+    max-media-per-post: ${CONTENT_MAX_MEDIA_PER_POST:4}
+    max-body-length: ${CONTENT_MAX_BODY_LENGTH:2000}
+    max-page-size: ${CONTENT_MAX_PAGE_SIZE:50}
+  clients:
+    media-service-url: ${MEDIA_SERVICE_URI:http://localhost:8084}
+    profile-service-url: ${PROFILE_SERVICE_URI:http://localhost:8082}
+    social-graph-service-url: ${SOCIAL_GRAPH_SERVICE_URI:http://localhost:8083}
 
 logging:
   structured:

@@ -1,18 +1,27 @@
 <section class="auth-page">
   <div class="card auth-card stack">
-    <div>
+    <div class="auth-header">
       <h1>Create your account</h1>
       <p class="muted">Join SocialHub to connect with friends.</p>
     </div>
 
     @if (error(); as message) {
-      <div class="alert alert-error" role="alert">{{ message }}</div>
+      <div class="alert alert-error" role="alert">
+        <app-icon name="alert-circle" [size]="18" />
+        <span class="alert-content">{{ message }}</span>
+      </div>
     }
 
     <form class="stack" [formGroup]="form" (ngSubmit)="submit()" novalidate>
       <div class="form-field">
         <label for="email">Email</label>
-        <input id="email" type="email" formControlName="email" autocomplete="email" />
+        <input
+          id="email"
+          type="email"
+          formControlName="email"
+          autocomplete="email"
+          placeholder="you@example.com"
+        />
         @if (form.controls.email.touched && form.controls.email.hasError('required')) {
           <span class="field-error">Email is required.</span>
         } @else if (form.controls.email.touched && form.controls.email.hasError('email')) {
@@ -22,7 +31,12 @@
 
       <div class="form-field">
         <label for="username">Username</label>
-        <input id="username" formControlName="username" autocomplete="username" />
+        <input
+          id="username"
+          formControlName="username"
+          autocomplete="username"
+          placeholder="alex.rivera"
+        />
         <span class="hint">3–30 characters: letters, digits, dots or underscores.</span>
         @if (form.controls.username.touched && form.controls.username.invalid) {
           <span class="field-error">Use 3–30 letters, digits, dots or underscores.</span>
@@ -31,18 +45,57 @@
 
       <div class="form-field">
         <label for="password">Password</label>
-        <input id="password" type="password" formControlName="password" autocomplete="new-password" />
-        <span class="hint">
-          12–72 characters with at least one uppercase letter, one lowercase letter, one digit and one
-          symbol.
-        </span>
+        <div class="input-with-action">
+          <input
+            id="password"
+            [type]="showPassword() ? 'text' : 'password'"
+            formControlName="password"
+            autocomplete="new-password"
+            placeholder="Create a strong password"
+          />
+          <button
+            type="button"
+            class="input-action"
+            [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'"
+            [attr.aria-pressed]="showPassword()"
+            (click)="togglePasswordVisibility()"
+          >
+            <app-icon [name]="showPassword() ? 'eye-off' : 'eye'" [size]="16" />
+          </button>
+        </div>
+
+        <div class="password-meter" aria-hidden="true">
+          @for (step of [1, 2, 3, 4, 5]; track step) {
+            <span
+              class="meter-bar"
+              [class.filled]="passwordScore() >= step"
+              [class.strong]="passwordScore() === 5"
+            ></span>
+          }
+        </div>
+
+        <ul class="password-rules" aria-label="Password requirements">
+          @for (rule of passwordRules(); track rule.label) {
+            <li [class.met]="rule.met">
+              <app-icon [name]="rule.met ? 'check-circle' : 'clock'" [size]="14" />
+              <span>{{ rule.label }}</span>
+            </li>
+          }
+        </ul>
+
         @if (form.controls.password.touched && form.controls.password.invalid) {
-          <span class="field-error">Password does not meet the policy above.</span>
+          <span class="field-error">Password does not meet all requirements above.</span>
         }
       </div>
 
-      <button type="submit" class="btn btn-primary" [disabled]="submitting()">
-        {{ submitting() ? 'Creating account…' : 'Create account' }}
+      <button type="submit" class="btn btn-primary btn-full" [disabled]="submitting()">
+        @if (submitting()) {
+          <span class="spinner" aria-hidden="true"></span>
+          <span>Creating account…</span>
+        } @else {
+          <app-icon name="user-plus" [size]="16" />
+          <span>Create account</span>
+        }
       </button>
     </form>
 

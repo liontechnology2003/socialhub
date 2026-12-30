@@ -1,16 +1,55 @@
 <div class="page-header">
   <div>
     <h1>Connections</h1>
-    <p>Manage your friends, followers and blocked accounts.</p>
+    <p>Manage your friends, followers, pending requests, and blocked accounts.</p>
   </div>
-  <a class="btn btn-secondary" routerLink="/profile">Back to profile</a>
+  <div class="row">
+    <button
+      type="button"
+      class="btn btn-secondary"
+      [disabled]="loading() || busy()"
+      (click)="refresh()"
+      aria-label="Refresh connections"
+    >
+      <app-icon name="refresh" [size]="16" />
+      <span>Refresh</span>
+    </button>
+    <a class="btn btn-secondary" routerLink="/profile">
+      <app-icon name="arrow-left" [size]="16" />
+      <span>Back to profile</span>
+    </a>
+  </div>
 </div>
 
+<section class="card lookup-strip" aria-label="Find user by ID">
+  <form class="lookup-form" [formGroup]="lookupForm" (ngSubmit)="openUserProfile()">
+    <div class="form-field lookup-input">
+      <label class="sr-only" for="connections-user-lookup">Open user profile by ID</label>
+      <input
+        id="connections-user-lookup"
+        formControlName="userId"
+        placeholder="Paste a user ID to visit their profile and connect…"
+        autocomplete="off"
+      />
+    </div>
+    <button type="submit" class="btn btn-primary btn-sm">
+      <app-icon name="search" [size]="15" />
+      <span>Open profile</span>
+    </button>
+  </form>
+</section>
+
 @if (error(); as message) {
-  <div class="alert alert-error" role="alert">{{ message }}</div>
+  <div class="alert alert-error feedback-banner" role="alert">
+    <app-icon name="alert-circle" [size]="18" />
+    <span class="alert-content">{{ message }}</span>
+  </div>
 }
 @if (success(); as message) {
-  <div class="alert alert-success" role="status">{{ message }}</div>
+  <div class="alert alert-success feedback-banner" role="status">
+    <app-icon name="check-circle" [size]="18" />
+    <span class="alert-content">{{ message }}</span>
+  </div>
 }
 
 <div class="tabs" role="tablist" aria-label="Connection categories">
@@ -21,32 +60,101 @@
       class="tab"
       [class.active]="tab() === item.id"
       [attr.aria-selected]="tab() === item.id"
-      (click)="tab.set(item.id)"
+      (click)="selectTab(item.id)"
     >
-      {{ item.label }}
+      <app-icon [name]="item.icon" [size]="15" />
+      <span>{{ item.label }}</span>
       @if (counts()[item.id] > 0) {
-        <span class="badge">{{ counts()[item.id] }}</span>
+        <span class="tab-count">{{ counts()[item.id] }}</span>
       }
     </button>
   }
 </div>
 
-<section class="card stack">
+<section class="card stack list-card">
   @if (loading()) {
-    <p class="muted">Loading connections…</p>
+    <div class="stack" aria-label="Loading connections">
+      @for (row of [1, 2, 3]; track row) {
+        <div class="skeleton-row">
+          <div class="skeleton skeleton-row-avatar"></div>
+          <div class="stack-sm" style="flex: 1">
+            <div class="skeleton skeleton-line" style="width: 38%"></div>
+            <div class="skeleton skeleton-line-sm" style="width: 24%"></div>
+          </div>
+          <div class="skeleton" style="width: 5.5rem; height: 2rem"></div>
+        </div>
+      }
+    </div>
   } @else {
+    @if (counts()[tab()] > 0) {
+      <div class="filter-bar">
+        <div class="form-field filter-input">
+          <label class="sr-only" for="connections-filter">Filter this list by user ID</label>
+          <input
+            id="connections-filter"
+            [value]="filterQuery()"
+            (input)="filterQuery.set($any($event.target).value)"
+            placeholder="Filter by user ID…"
+            autocomplete="off"
+          />
+        </div>
+        @if (filterQuery()) {
+          <button type="button" class="btn btn-ghost btn-sm" (click)="filterQuery.set('')">
+            <app-icon name="x" [size]="14" />
+            <span>Clear</span>
+          </button>
+        }
+      </div>
+    }
+
     @switch (tab()) {
       @case ('requests') {
-        @if (data().incomingRequests.length === 0 && data().outgoingRequests.length === 0) {
-          <p class="empty-state">No pending friend requests.</p>
+        @if (counts()['requests'] === 0) {
+          <div class="empty-state-box">
+            <div class="empty-icon"><app-icon name="user-plus" [size]="22" /></div>
+            <h3>No pending friend requests</h3>
+            <p>When someone sends you a friend request or you send one out, it will appear here.</p>
+          </div>
+        } @else if (
+          filteredData().incomingRequests.length === 0 && filteredData().outgoingRequests.length === 0
+        ) {
+          <p class="empty-state">No friend requests match "{{ filterQuery() }}".</p>
         }
-        @if (data().incomingRequests.length > 0) {
-          <h2>Incoming</h2>
-          @for (request of data().incomingRequests; track request.id) {
+
+        @if (filteredData().incomingRequests.length > 0) {
+          <div class="section-heading">
+            <h2>Incoming</h2>
+            <span class="badge">{{ filteredData().incomingRequests.length }}</span>
+          </div>
+          @for (request of filteredData().incomingRequests; track request.id) {
             <div class="list-row">
-              <a [routerLink]="['/users', request.senderId]" [title]="request.senderId">
-                User {{ shortId(request.senderId) }}
-              </a>
+              <div class="user-cell">
+                <div
+                  class="user-avatar"
+                  aria-hidden="true"
+                  [style.background]="avatarTone(request.senderId).bg"
+                  [style.color]="avatarTone(request.senderId).fg"
+                >
+                  {{ avatarTag(request.senderId) }}
+                </div>
+                <div class="user-meta">
+                  <div class="row">
+                    <a class="user-link" [routerLink]="['/users', request.senderId]" [title]="request.senderId">
+                      User {{ shortId(request.senderId) }}
+                    </a>
+                    <button
+                      type="button"
+                      class="copy-id-btn"
+                      [title]="'Copy user ID ' + request.senderId"
+                      (click)="copyId(request.senderId)"
+                    >
+                      <app-icon [name]="copiedId() === request.senderId ? 'check' : 'copy'" [size]="12" />
+                      <span>{{ copiedId() === request.senderId ? 'Copied' : shortId(request.senderId) }}</span>
+                    </button>
+                  </div>
+                  <span class="muted small">Received {{ request.createdAt | date: 'mediumDate' }}</span>
+                </div>
+              </div>
               <div class="row">
                 <button
                   type="button"
@@ -54,7 +162,8 @@
                   [disabled]="busy()"
                   (click)="acceptFriendRequest(request.id)"
                 >
-                  Accept
+                  <app-icon name="check" [size]="14" />
+                  <span>Accept</span>
                 </button>
                 <button
                   type="button"
@@ -62,26 +171,56 @@
                   [disabled]="busy()"
                   (click)="rejectFriendRequest(request.id)"
                 >
-                  Reject
+                  <app-icon name="x" [size]="14" />
+                  <span>Reject</span>
                 </button>
               </div>
             </div>
           }
         }
-        @if (data().outgoingRequests.length > 0) {
-          <h2>Outgoing</h2>
-          @for (request of data().outgoingRequests; track request.id) {
+
+        @if (filteredData().outgoingRequests.length > 0) {
+          <div class="section-heading">
+            <h2>Outgoing</h2>
+            <span class="badge">{{ filteredData().outgoingRequests.length }}</span>
+          </div>
+          @for (request of filteredData().outgoingRequests; track request.id) {
             <div class="list-row">
-              <a [routerLink]="['/users', request.recipientId]" [title]="request.recipientId">
-                User {{ shortId(request.recipientId) }}
-              </a>
+              <div class="user-cell">
+                <div
+                  class="user-avatar"
+                  aria-hidden="true"
+                  [style.background]="avatarTone(request.recipientId).bg"
+                  [style.color]="avatarTone(request.recipientId).fg"
+                >
+                  {{ avatarTag(request.recipientId) }}
+                </div>
+                <div class="user-meta">
+                  <div class="row">
+                    <a class="user-link" [routerLink]="['/users', request.recipientId]" [title]="request.recipientId">
+                      User {{ shortId(request.recipientId) }}
+                    </a>
+                    <button
+                      type="button"
+                      class="copy-id-btn"
+                      [title]="'Copy user ID ' + request.recipientId"
+                      (click)="copyId(request.recipientId)"
+                    >
+                      <app-icon [name]="copiedId() === request.recipientId ? 'check' : 'copy'" [size]="12" />
+                      <span>{{ copiedId() === request.recipientId ? 'Copied' : shortId(request.recipientId) }}</span>
+                    </button>
+                  </div>
+                  <span class="muted small">Sent {{ request.createdAt | date: 'mediumDate' }}</span>
+                </div>
+              </div>
               <button
                 type="button"
                 class="btn btn-secondary btn-sm"
                 [disabled]="busy()"
                 (click)="cancelFriendRequest(request.id)"
               >
-                Cancel request
+                <app-icon name="x" [size]="14" />
+                <span>Cancel request</span>
               </button>
             </div>
           }
@@ -89,35 +228,121 @@
       }
 
       @case ('friends') {
-        @if (data().friends.length === 0) {
-          <p class="empty-state">You have no friends yet. Visit a profile to send a friend request.</p>
+        @if (counts()['friends'] === 0) {
+          <div class="empty-state-box">
+            <div class="empty-icon"><app-icon name="user-check" [size]="22" /></div>
+            <h3>No friends yet</h3>
+            <p>Visit a member's profile using the lookup bar above to send a friend request.</p>
+          </div>
+        } @else if (filteredData().friends.length === 0) {
+          <p class="empty-state">No friends match "{{ filterQuery() }}".</p>
         }
-        @for (friend of data().friends; track friend.id) {
+
+        @for (friend of filteredData().friends; track friend.id) {
           <div class="list-row">
-            <a [routerLink]="['/users', friend.userId]" [title]="friend.userId">
-              User {{ shortId(friend.userId) }}
-            </a>
-            <button
-              type="button"
-              class="btn btn-secondary btn-sm"
-              [disabled]="busy()"
-              (click)="removeFriend(friend.userId)"
-            >
-              Remove friend
-            </button>
+            <div class="user-cell">
+              <div
+                class="user-avatar"
+                aria-hidden="true"
+                [style.background]="avatarTone(friend.userId).bg"
+                [style.color]="avatarTone(friend.userId).fg"
+              >
+                {{ avatarTag(friend.userId) }}
+              </div>
+              <div class="user-meta">
+                <div class="row">
+                  <a class="user-link" [routerLink]="['/users', friend.userId]" [title]="friend.userId">
+                    User {{ shortId(friend.userId) }}
+                  </a>
+                  <button
+                    type="button"
+                    class="copy-id-btn"
+                    [title]="'Copy user ID ' + friend.userId"
+                    (click)="copyId(friend.userId)"
+                  >
+                    <app-icon [name]="copiedId() === friend.userId ? 'check' : 'copy'" [size]="12" />
+                    <span>{{ copiedId() === friend.userId ? 'Copied' : shortId(friend.userId) }}</span>
+                  </button>
+                </div>
+                <span class="muted small">Friends since {{ friend.createdAt | date: 'mediumDate' }}</span>
+              </div>
+            </div>
+
+            @if (confirmRemoveUserId() === friend.userId) {
+              <div class="row">
+                <span class="muted small">Remove friend?</span>
+                <button
+                  type="button"
+                  class="btn btn-danger-solid btn-sm"
+                  [disabled]="busy()"
+                  (click)="removeFriend(friend.userId)"
+                >
+                  Confirm
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-secondary btn-sm"
+                  [disabled]="busy()"
+                  (click)="cancelRemoveFriend()"
+                >
+                  Cancel
+                </button>
+              </div>
+            } @else {
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                [disabled]="busy()"
+                (click)="askRemoveFriend(friend.userId)"
+              >
+                <app-icon name="user-minus" [size]="14" />
+                <span>Remove friend</span>
+              </button>
+            }
           </div>
         }
       }
 
       @case ('follow-requests') {
-        @if (data().followRequests.length === 0) {
-          <p class="empty-state">No pending follow requests.</p>
+        @if (counts()['follow-requests'] === 0) {
+          <div class="empty-state-box">
+            <div class="empty-icon"><app-icon name="clock" [size]="22" /></div>
+            <h3>No pending follow requests</h3>
+            <p>Follow requests appear here when your account is set to private.</p>
+          </div>
+        } @else if (filteredData().followRequests.length === 0) {
+          <p class="empty-state">No follow requests match "{{ filterQuery() }}".</p>
         }
-        @for (request of data().followRequests; track request.id) {
+
+        @for (request of filteredData().followRequests; track request.id) {
           <div class="list-row">
-            <a [routerLink]="['/users', request.followerId]" [title]="request.followerId">
-              User {{ shortId(request.followerId) }}
-            </a>
+            <div class="user-cell">
+              <div
+                class="user-avatar"
+                aria-hidden="true"
+                [style.background]="avatarTone(request.followerId).bg"
+                [style.color]="avatarTone(request.followerId).fg"
+              >
+                {{ avatarTag(request.followerId) }}
+              </div>
+              <div class="user-meta">
+                <div class="row">
+                  <a class="user-link" [routerLink]="['/users', request.followerId]" [title]="request.followerId">
+                    User {{ shortId(request.followerId) }}
+                  </a>
+                  <button
+                    type="button"
+                    class="copy-id-btn"
+                    [title]="'Copy user ID ' + request.followerId"
+                    (click)="copyId(request.followerId)"
+                  >
+                    <app-icon [name]="copiedId() === request.followerId ? 'check' : 'copy'" [size]="12" />
+                    <span>{{ copiedId() === request.followerId ? 'Copied' : shortId(request.followerId) }}</span>
+                  </button>
+                </div>
+                <span class="muted small">Requested {{ request.createdAt | date: 'mediumDate' }}</span>
+              </div>
+            </div>
             <div class="row">
               <button
                 type="button"
@@ -125,7 +350,8 @@
                 [disabled]="busy()"
                 (click)="acceptFollowRequest(request.id)"
               >
-                Approve
+                <app-icon name="check" [size]="14" />
+                <span>Approve</span>
               </button>
               <button
                 type="button"
@@ -133,7 +359,8 @@
                 [disabled]="busy()"
                 (click)="rejectFollowRequest(request.id)"
               >
-                Reject
+                <app-icon name="x" [size]="14" />
+                <span>Reject</span>
               </button>
             </div>
           </div>
@@ -141,49 +368,143 @@
       }
 
       @case ('followers') {
-        @if (data().followers.length === 0) {
-          <p class="empty-state">You have no followers yet.</p>
+        @if (counts()['followers'] === 0) {
+          <div class="empty-state-box">
+            <div class="empty-icon"><app-icon name="users" [size]="22" /></div>
+            <h3>No followers yet</h3>
+            <p>People who follow your SocialHub profile will be listed here.</p>
+          </div>
+        } @else if (filteredData().followers.length === 0) {
+          <p class="empty-state">No followers match "{{ filterQuery() }}".</p>
         }
-        @for (follower of data().followers; track follower.userId) {
+
+        @for (follower of filteredData().followers; track follower.userId) {
           <div class="list-row">
-            <a [routerLink]="['/users', follower.userId]" [title]="follower.userId">
-              User {{ shortId(follower.userId) }}
-            </a>
-            <span class="muted small">Since {{ follower.since | date: 'mediumDate' }}</span>
+            <div class="user-cell">
+              <div
+                class="user-avatar"
+                aria-hidden="true"
+                [style.background]="avatarTone(follower.userId).bg"
+                [style.color]="avatarTone(follower.userId).fg"
+              >
+                {{ avatarTag(follower.userId) }}
+              </div>
+              <div class="user-meta">
+                <div class="row">
+                  <a class="user-link" [routerLink]="['/users', follower.userId]" [title]="follower.userId">
+                    User {{ shortId(follower.userId) }}
+                  </a>
+                  <button
+                    type="button"
+                    class="copy-id-btn"
+                    [title]="'Copy user ID ' + follower.userId"
+                    (click)="copyId(follower.userId)"
+                  >
+                    <app-icon [name]="copiedId() === follower.userId ? 'check' : 'copy'" [size]="12" />
+                    <span>{{ copiedId() === follower.userId ? 'Copied' : shortId(follower.userId) }}</span>
+                  </button>
+                </div>
+                <span class="muted small">Following since {{ follower.since | date: 'mediumDate' }}</span>
+              </div>
+            </div>
+            <a class="btn btn-secondary btn-sm" [routerLink]="['/users', follower.userId]">View profile</a>
           </div>
         }
       }
 
       @case ('following') {
-        @if (data().following.length === 0) {
-          <p class="empty-state">You are not following anyone yet.</p>
+        @if (counts()['following'] === 0) {
+          <div class="empty-state-box">
+            <div class="empty-icon"><app-icon name="eye" [size]="22" /></div>
+            <h3>Not following anyone yet</h3>
+            <p>Follow accounts you want to stay connected with and they will show up here.</p>
+          </div>
+        } @else if (filteredData().following.length === 0) {
+          <p class="empty-state">No followed accounts match "{{ filterQuery() }}".</p>
         }
-        @for (followed of data().following; track followed.userId) {
+
+        @for (followed of filteredData().following; track followed.userId) {
           <div class="list-row">
-            <a [routerLink]="['/users', followed.userId]" [title]="followed.userId">
-              User {{ shortId(followed.userId) }}
-            </a>
-            <span class="muted small">Since {{ followed.since | date: 'mediumDate' }}</span>
+            <div class="user-cell">
+              <div
+                class="user-avatar"
+                aria-hidden="true"
+                [style.background]="avatarTone(followed.userId).bg"
+                [style.color]="avatarTone(followed.userId).fg"
+              >
+                {{ avatarTag(followed.userId) }}
+              </div>
+              <div class="user-meta">
+                <div class="row">
+                  <a class="user-link" [routerLink]="['/users', followed.userId]" [title]="followed.userId">
+                    User {{ shortId(followed.userId) }}
+                  </a>
+                  <button
+                    type="button"
+                    class="copy-id-btn"
+                    [title]="'Copy user ID ' + followed.userId"
+                    (click)="copyId(followed.userId)"
+                  >
+                    <app-icon [name]="copiedId() === followed.userId ? 'check' : 'copy'" [size]="12" />
+                    <span>{{ copiedId() === followed.userId ? 'Copied' : shortId(followed.userId) }}</span>
+                  </button>
+                </div>
+                <span class="muted small">Since {{ followed.since | date: 'mediumDate' }}</span>
+              </div>
+            </div>
+            <a class="btn btn-secondary btn-sm" [routerLink]="['/users', followed.userId]">View profile</a>
           </div>
         }
       }
 
       @case ('blocks') {
-        @if (data().blocks.length === 0) {
-          <p class="empty-state">You have not blocked anyone.</p>
+        @if (counts()['blocks'] === 0) {
+          <div class="empty-state-box">
+            <div class="empty-icon"><app-icon name="shield" [size]="22" /></div>
+            <h3>No blocked accounts</h3>
+            <p>Accounts you block cannot follow you, friend you, or interact with your profile.</p>
+          </div>
+        } @else if (filteredData().blocks.length === 0) {
+          <p class="empty-state">No blocked accounts match "{{ filterQuery() }}".</p>
         }
-        @for (blocked of data().blocks; track blocked.userId) {
+
+        @for (blocked of filteredData().blocks; track blocked.userId) {
           <div class="list-row">
-            <a [routerLink]="['/users', blocked.userId]" [title]="blocked.userId">
-              User {{ shortId(blocked.userId) }}
-            </a>
+            <div class="user-cell">
+              <div
+                class="user-avatar"
+                aria-hidden="true"
+                [style.background]="avatarTone(blocked.userId).bg"
+                [style.color]="avatarTone(blocked.userId).fg"
+              >
+                {{ avatarTag(blocked.userId) }}
+              </div>
+              <div class="user-meta">
+                <div class="row">
+                  <a class="user-link" [routerLink]="['/users', blocked.userId]" [title]="blocked.userId">
+                    User {{ shortId(blocked.userId) }}
+                  </a>
+                  <button
+                    type="button"
+                    class="copy-id-btn"
+                    [title]="'Copy user ID ' + blocked.userId"
+                    (click)="copyId(blocked.userId)"
+                  >
+                    <app-icon [name]="copiedId() === blocked.userId ? 'check' : 'copy'" [size]="12" />
+                    <span>{{ copiedId() === blocked.userId ? 'Copied' : shortId(blocked.userId) }}</span>
+                  </button>
+                </div>
+                <span class="muted small">Blocked {{ blocked.since | date: 'mediumDate' }}</span>
+              </div>
+            </div>
             <button
               type="button"
               class="btn btn-secondary btn-sm"
               [disabled]="busy()"
               (click)="unblock(blocked.userId)"
             >
-              Unblock
+              <app-icon name="user-check" [size]="14" />
+              <span>Unblock</span>
             </button>
           </div>
         }

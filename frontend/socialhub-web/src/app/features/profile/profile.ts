@@ -4,10 +4,12 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Observable, forkJoin } from 'rxjs';
 import { apiErrorMessage } from '../../core/api-error';
-import { AccountVisibility, MyProfile, PublicProfile } from '../../core/api.models';
+import { AccountVisibility, MessagePermission, MyProfile, PublicProfile } from '../../core/api.models';
 import { AuthService } from '../../core/auth.service';
 import { ProfileService } from '../../core/profile.service';
 import { SocialGraphService } from '../../core/social-graph.service';
+import { getAvatarTone, getInitials } from '../../shared/avatar-utils';
+import { Icon } from '../../shared/icon';
 
 interface ProfileViewModel {
   userId: string;
@@ -18,11 +20,13 @@ interface ProfileViewModel {
   accountVisibility: AccountVisibility;
   restricted: boolean;
   memberSince: string | null;
+  messagePermission: MessagePermission | null;
+  showActivity: boolean | null;
 }
 
 @Component({
   selector: 'app-profile',
-  imports: [DatePipe, RouterLink],
+  imports: [DatePipe, RouterLink, Icon],
   templateUrl: './profile.html',
   styleUrl: './profile.scss',
 })
@@ -33,6 +37,9 @@ export class ProfilePage {
   private readonly profileService = inject(ProfileService);
   private readonly social = inject(SocialGraphService);
 
+  protected readonly initials = getInitials;
+  protected readonly avatarTone = getAvatarTone;
+
   protected readonly userId = signal<string | null>(null);
   protected readonly profile = signal<ProfileViewModel | null>(null);
   protected readonly loading = signal(false);
@@ -40,6 +47,8 @@ export class ProfilePage {
   protected readonly busy = signal(false);
   protected readonly actionError = signal<string | null>(null);
   protected readonly actionSuccess = signal<string | null>(null);
+  protected readonly copiedLink = signal(false);
+  protected readonly pendingConfirm = signal<'block' | 'remove-friend' | null>(null);
 
   protected readonly isFriend = signal(false);
   protected readonly isFollowing = signal(false);
@@ -64,10 +73,34 @@ export class ProfilePage {
     });
   }
 
-  protected initials(name: string): string {
-    const parts = name.trim().split(/\s+/).filter(Boolean);
-    const letters = parts.slice(0, 2).map((part) => part.charAt(0).toUpperCase()).join('');
-    return letters || '?';
+  protected messagePermissionLabel(permission: MessagePermission): string {
+    switch (permission) {
+      case 'EVERYONE':
+        return 'Everyone';
+      case 'FOLLOWERS':
+        return 'Followers only';
+      case 'NOBODY':
+        return 'Nobody';
+    }
+  }
+
+  protected copyProfileLink(userId: string): void {
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const url = `${origin}/users/${encodeURIComponent(userId)}`;
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      void navigator.clipboard.writeText(url).then(() => {
+        this.copiedLink.set(true);
+        setTimeout(() => this.copiedLink.set(false), 2000);
+      });
+    }
+  }
+
+  protected requestConfirm(kind: 'block' | 'remove-friend'): void {
+    this.pendingConfirm.set(kind);
+  }
+
+  protected cancelConfirm(): void {
+    this.pendingConfirm.set(null);
   }
 
   protected toggleFollow(): void {
@@ -80,7 +113,7 @@ export class ProfilePage {
       this.social.unfollow(target).subscribe({
         next: () => {
           this.isFollowing.set(false);
-          this.finishAction('Unfollowed.');
+          this.finishAction('Unfollowed this account.');
         },
         error: (err) => this.failAction(err),
       });
@@ -101,7 +134,7 @@ export class ProfilePage {
     });
   }
 
-  protected toggleFriend(): void {
+  protected sendOrCancelFriendRequest(): void {
     const target = this.userId();
     if (!target || this.busy()) {
       return;
@@ -118,16 +151,6 @@ export class ProfilePage {
       });
       return;
     }
-    if (this.isFriend()) {
-      this.social.removeFriend(target).subscribe({
-        next: () => {
-          this.isFriend.set(false);
-          this.finishAction('Friend removed.');
-        },
-        error: (err) => this.failAction(err),
-      });
-      return;
-    }
     this.social.sendFriendRequest(target).subscribe({
       next: (request) => {
         this.outgoingRequestId.set(request.id);
@@ -137,22 +160,44 @@ export class ProfilePage {
     });
   }
 
-  protected toggleBlock(): void {
+  protected confirmRemoveFriend(): void {
+    const target = this.userId();
+    if (!target || this.busy()) {
+      return;
+    }
+    this.pendingConfirm.set(null);
+    this.beginAction();
+    this.social.removeFriend(target).subscribe({
+      next: () => {
+        this.isFriend.set(false);
+        this.finishAction('Friend removed.');
+      },
+      error: (err) => this.failAction(err),
+    });
+  }
+
+  protected unblock(): void {
     const target = this.userId();
     if (!target || this.busy()) {
       return;
     }
     this.beginAction();
-    if (this.blocked()) {
-      this.social.unblock(target).subscribe({
-        next: () => {
-          this.blocked.set(false);
-          this.finishAction('Unblocked.');
-        },
-        error: (err) => this.failAction(err),
-      });
+    this.social.unblock(target).subscribe({
+      next: () => {
+        this.blocked.set(false);
+        this.finishAction('User unblocked.');
+      },
+      error: (err) => this.failAction(err),
+    });
+  }
+
+  protected confirmBlock(): void {
+    const target = this.userId();
+    if (!target || this.busy()) {
       return;
     }
+    this.pendingConfirm.set(null);
+    this.beginAction();
     this.social.block(target).subscribe({
       next: () => {
         this.blocked.set(true);
@@ -170,6 +215,8 @@ export class ProfilePage {
     this.loading.set(true);
     this.error.set(null);
     this.profile.set(null);
+    this.pendingConfirm.set(null);
+    this.copiedLink.set(false);
     this.resetActions();
     this.resetRelationships();
 
@@ -221,6 +268,8 @@ export class ProfilePage {
       accountVisibility: profile.accountVisibility,
       restricted: 'restricted' in profile ? profile.restricted : false,
       memberSince: 'createdAt' in profile ? profile.createdAt : null,
+      messagePermission: 'messagePermission' in profile ? profile.messagePermission : null,
+      showActivity: 'showActivity' in profile ? profile.showActivity : null,
     };
   }
 

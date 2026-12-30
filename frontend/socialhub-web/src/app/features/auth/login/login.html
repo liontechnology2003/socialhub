@@ -1,21 +1,38 @@
 <section class="auth-page">
   <div class="card auth-card stack">
-    <div>
+    <div class="auth-header">
       <h1>Welcome back</h1>
       <p class="muted">Sign in to continue to SocialHub.</p>
     </div>
 
     @if (registered()) {
-      <div class="alert alert-success" role="status">Account created. You can sign in now.</div>
+      <div class="alert alert-success" role="status">
+        <app-icon name="check-circle" [size]="18" />
+        <span class="alert-content">Account created. You can sign in now.</span>
+      </div>
+    } @else if (hasReturnUrl()) {
+      <div class="alert alert-info" role="status">
+        <app-icon name="lock" [size]="17" />
+        <span class="alert-content">Sign in to continue to the page you requested.</span>
+      </div>
     }
+
     @if (error(); as message) {
-      <div class="alert alert-error" role="alert">{{ message }}</div>
+      <div class="alert alert-error" role="alert">
+        <app-icon name="alert-circle" [size]="18" />
+        <span class="alert-content">{{ message }}</span>
+      </div>
     }
 
     <form class="stack" [formGroup]="form" (ngSubmit)="submit()" novalidate>
       <div class="form-field">
         <label for="identifier">Email or username</label>
-        <input id="identifier" formControlName="identifier" autocomplete="username" />
+        <input
+          id="identifier"
+          formControlName="identifier"
+          autocomplete="username"
+          placeholder="you@example.com or username"
+        />
         @if (form.controls.identifier.touched && form.controls.identifier.hasError('required')) {
           <span class="field-error">Email or username is required.</span>
         }
@@ -23,14 +40,37 @@
 
       <div class="form-field">
         <label for="password">Password</label>
-        <input id="password" type="password" formControlName="password" autocomplete="current-password" />
+        <div class="input-with-action">
+          <input
+            id="password"
+            [type]="showPassword() ? 'text' : 'password'"
+            formControlName="password"
+            autocomplete="current-password"
+            placeholder="Enter your password"
+          />
+          <button
+            type="button"
+            class="input-action"
+            [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'"
+            [attr.aria-pressed]="showPassword()"
+            (click)="togglePasswordVisibility()"
+          >
+            <app-icon [name]="showPassword() ? 'eye-off' : 'eye'" [size]="16" />
+          </button>
+        </div>
         @if (form.controls.password.touched && form.controls.password.hasError('required')) {
           <span class="field-error">Password is required.</span>
         }
       </div>
 
-      <button type="submit" class="btn btn-primary" [disabled]="submitting()">
-        {{ submitting() ? 'Signing in…' : 'Sign in' }}
+      <button type="submit" class="btn btn-primary btn-full" [disabled]="submitting()">
+        @if (submitting()) {
+          <span class="spinner" aria-hidden="true"></span>
+          <span>Signing in…</span>
+        } @else {
+          <app-icon name="log-in" [size]="16" />
+          <span>Sign in</span>
+        }
       </button>
     </form>
 

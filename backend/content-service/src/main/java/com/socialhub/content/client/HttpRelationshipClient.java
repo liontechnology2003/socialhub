@@ -1,0 +1,54 @@
+package com.socialhub.content.client;
+
+import com.socialhub.platform.common.web.ApiException;
+import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+
+@Component
+public class HttpRelationshipClient implements RelationshipClient {
+
+    private final RestClient restClient;
+
+    @Autowired
+    public HttpRelationshipClient(
+            @Value("${socialhub.clients.social-graph-service-url:http://localhost:8083}") String baseUrl) {
+        this(RestClient.builder().baseUrl(baseUrl).build());
+    }
+
+    HttpRelationshipClient(RestClient restClient) {
+        this.restClient = restClient;
+    }
+
+    @Override
+    public RelationshipContext getContext(UUID targetUserId) {
+        try {
+            RestClient.RequestHeadersSpec<?> spec = restClient
+                    .get()
+                    .uri("/internal/users/{userId}/relationship-context", targetUserId);
+            String authorization = CurrentBearerToken.get();
+            if (authorization != null) {
+                spec = spec.header(HttpHeaders.AUTHORIZATION, authorization);
+            }
+            RelationshipContext context = spec.retrieve().body(RelationshipContext.class);
+            if (context == null) {
+                throw unavailable();
+            }
+            return context;
+        } catch (RestClientException ex) {
+            throw unavailable();
+        }
+    }
+
+    private static ApiException unavailable() {
+        return new ApiException(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "SOCIAL_GRAPH_SERVICE_UNAVAILABLE",
+                "Relationships could not be verified. Please try again later.");
+    }
+}

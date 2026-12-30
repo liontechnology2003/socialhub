@@ -1,3 +1,74 @@
-.page-card {
-  max-width: 40rem;
+.edit-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.preview-card {
+  gap: 0.9rem;
+  background:
+    linear-gradient(180deg, rgba(79, 70, 229, 0.04) 0%, rgba(255, 255, 255, 0) 45%),
+    var(--color-surface);
+}
+
+.preview-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.preview-header {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.preview-avatar {
+  display: grid;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: 999px;
+  font-size: 1.15rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.preview-identity {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+
+  strong {
+    font-size: 1.05rem;
+    overflow-wrap: anywhere;
+  }
+
+  span {
+    font-size: 0.85rem;
+  }
+}
+
+.preview-bio {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 0.92rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.preview-bio-empty {
+  margin: 0;
+  font-size: 0.88rem;
+  font-style: italic;
+}
+
+@media (max-width: 780px) {
+  .edit-layout {
+    grid-template-columns: 1fr;
+  }
 }

@@ -4,10 +4,11 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { apiErrorMessage } from '../../../core/api-error';
 import { AuthService } from '../../../core/auth.service';
+import { Icon } from '../../../shared/icon';
 
 @Component({
   selector: 'app-login',
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, Icon],
   templateUrl: './login.html',
   styleUrl: './login.scss',
 })
@@ -19,12 +20,18 @@ export class LoginPage {
 
   readonly submitting = signal(false);
   readonly error = signal<string | null>(null);
+  readonly showPassword = signal(false);
   readonly registered = signal(this.route.snapshot.queryParamMap.get('registered') === '1');
+  readonly hasReturnUrl = signal(Boolean(this.route.snapshot.queryParamMap.get('returnUrl')));
 
   readonly form = this.fb.nonNullable.group({
     identifier: ['', [Validators.required, Validators.maxLength(320)]],
     password: ['', [Validators.required]],
   });
+
+  togglePasswordVisibility(): void {
+    this.showPassword.update((visible) => !visible);
+  }
 
   submit(): void {
     if (this.form.invalid || this.submitting()) {

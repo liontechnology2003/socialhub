@@ -1,37 +1,61 @@
 <div class="page-header">
   <div>
-    <h1>Privacy settings</h1>
-    <p>Control who can see your profile and contact you.</p>
+    <div class="row">
+      <h1>Privacy settings</h1>
+      @if (form.dirty && !loading()) {
+        <span class="badge badge-warning">Unsaved changes</span>
+      }
+    </div>
+    <p>Control who can view your profile, reach out to you, and see your activity.</p>
   </div>
-  <a class="btn btn-secondary" routerLink="/profile">Back to profile</a>
+  <a class="btn btn-secondary" routerLink="/profile">
+    <app-icon name="arrow-left" [size]="16" />
+    <span>Back to profile</span>
+  </a>
 </div>
 
 <section class="card page-card stack">
   @if (loading()) {
-    <p class="muted">Loading your privacy settings…</p>
+    <div class="stack" aria-label="Loading privacy settings">
+      <div class="skeleton" style="height: 4.25rem"></div>
+      <div class="skeleton" style="height: 4.25rem"></div>
+      <div class="skeleton" style="height: 2.75rem"></div>
+    </div>
   } @else {
     @if (error(); as message) {
-      <div class="alert alert-error" role="alert">{{ message }}</div>
+      <div class="alert alert-error" role="alert">
+        <app-icon name="alert-circle" [size]="18" />
+        <span class="alert-content">{{ message }}</span>
+      </div>
     }
     @if (success(); as message) {
-      <div class="alert alert-success" role="status">{{ message }}</div>
+      <div class="alert alert-success" role="status">
+        <app-icon name="check-circle" [size]="18" />
+        <span class="alert-content">{{ message }}</span>
+      </div>
     }
 
     <form class="stack" [formGroup]="form" (ngSubmit)="save()" novalidate>
       <fieldset class="choice-group">
         <legend>Account visibility</legend>
-        <label class="choice">
+        <label class="choice" [class.selected]="form.controls.accountVisibility.value === 'PUBLIC'">
           <input type="radio" formControlName="accountVisibility" value="PUBLIC" />
-          <span>
+          <span class="choice-icon">
+            <app-icon name="globe" [size]="18" />
+          </span>
+          <span class="choice-copy">
             <strong>Public</strong>
-            <span class="muted">Anyone can view your profile details.</span>
+            <span class="muted">Anyone on SocialHub can view your profile details and bio.</span>
           </span>
         </label>
-        <label class="choice">
+        <label class="choice" [class.selected]="form.controls.accountVisibility.value === 'PRIVATE'">
           <input type="radio" formControlName="accountVisibility" value="PRIVATE" />
-          <span>
+          <span class="choice-icon">
+            <app-icon name="lock" [size]="18" />
+          </span>
+          <span class="choice-copy">
             <strong>Private</strong>
-            <span class="muted">Only people you approve as followers can view your details.</span>
+            <span class="muted">Only people you approve as followers can view your full profile details.</span>
           </span>
         </label>
       </fieldset>
@@ -39,22 +63,39 @@
       <div class="form-field">
         <label for="messagePermission">Who can message you</label>
         <select id="messagePermission" formControlName="messagePermission">
-          <option value="EVERYONE">Everyone</option>
-          <option value="FOLLOWERS">Followers only</option>
-          <option value="NOBODY">Nobody</option>
+          <option value="EVERYONE">Everyone — anyone on SocialHub can start a conversation</option>
+          <option value="FOLLOWERS">Followers only — only approved followers can message you</option>
+          <option value="NOBODY">Nobody — direct messages are disabled</option>
         </select>
       </div>
 
-      <label class="checkbox-field">
-        <input type="checkbox" formControlName="showActivity" />
-        <span>Show my activity status to others</span>
+      <label class="toggle-row">
+        <span class="toggle-copy">
+          <strong>Show activity status</strong>
+          <span class="muted">Allow others to see when you were recently active.</span>
+        </span>
+        <span class="toggle-switch">
+          <input type="checkbox" formControlName="showActivity" />
+          <span class="toggle-track" aria-hidden="true"></span>
+        </span>
       </label>
 
-      <div class="row">
-        <button type="submit" class="btn btn-primary" [disabled]="saving()">
-          {{ saving() ? 'Saving…' : 'Save settings' }}
-        </button>
-        <a class="btn btn-secondary" routerLink="/profile">Cancel</a>
+      <div class="settings-footer">
+        <div class="row">
+          <button type="submit" class="btn btn-primary" [disabled]="saving()">
+            @if (saving()) {
+              <span class="spinner" aria-hidden="true"></span>
+              <span>Saving…</span>
+            } @else {
+              <app-icon name="check" [size]="16" />
+              <span>Save settings</span>
+            }
+          </button>
+          <a class="btn btn-secondary" routerLink="/profile">Cancel</a>
+        </div>
+        @if (updatedAt(); as timestamp) {
+          <span class="muted updated-at">Last updated {{ timestamp | date: 'medium' }}</span>
+        }
       </div>
     </form>
   }

@@ -1,27 +1,85 @@
+<a class="skip-link" href="#main-content">Skip to main content</a>
+
 <div class="app-shell">
   <header class="app-header">
-    <a class="brand" routerLink="/" aria-label="SocialHub home">SocialHub</a>
+    <div class="app-header-inner">
+      <a class="brand" routerLink="/" aria-label="SocialHub home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <circle cx="8" cy="9" r="3.5" fill="currentColor" opacity="0.95" />
+            <circle cx="16.5" cy="8.5" r="2.75" fill="currentColor" opacity="0.7" />
+            <path
+              d="M3.5 18.5c0-2.6 2.1-4.5 4.7-4.5s4.7 1.9 4.7 4.5"
+              stroke="currentColor"
+              stroke-width="2.1"
+              stroke-linecap="round"
+            />
+            <path
+              d="M14.5 18.5c0-1.9 1.4-3.3 3.3-3.3 1.5 0 2.7 1 3.1 2.4"
+              stroke="currentColor"
+              stroke-width="2.1"
+              stroke-linecap="round"
+              opacity="0.75"
+            />
+          </svg>
+        </span>
+        <span>SocialHub</span>
+      </a>
 
-    @if (auth.isAuthenticated()) {
-      <nav class="app-nav" aria-label="Main navigation">
-        <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Home</a>
-        <a routerLink="/connections" routerLinkActive="active">Connections</a>
-        <a routerLink="/profile" routerLinkActive="active">Profile</a>
-      </nav>
-      <div class="app-account">
-        <a class="account-name" routerLink="/profile" [title]="auth.currentUser()?.email">
-          {{ auth.currentUser()?.username }}
-        </a>
-        <button type="button" class="btn btn-secondary btn-sm" (click)="auth.logout()">Sign out</button>
-      </div>
-    } @else {
-      <nav class="app-nav app-nav-end" aria-label="Account navigation">
-        <a routerLink="/login" routerLinkActive="active">Sign in</a>
-        <a class="btn btn-primary btn-sm" routerLink="/register">Create account</a>
-      </nav>
-    }
+      @if (auth.isAuthenticated()) {
+        <nav class="app-nav" aria-label="Main navigation">
+          <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
+            <app-icon name="home" [size]="16" />
+            <span>Home</span>
+          </a>
+          <a routerLink="/connections" routerLinkActive="active">
+            <app-icon name="users" [size]="16" />
+            <span>Connections</span>
+          </a>
+          <a routerLink="/profile" routerLinkActive="active">
+            <app-icon name="user" [size]="16" />
+            <span>Profile</span>
+          </a>
+        </nav>
+
+        <div class="app-account">
+          @if (auth.currentUser(); as user) {
+            <a class="account-pill" routerLink="/profile" [title]="user.email">
+              <span
+                class="account-avatar"
+                aria-hidden="true"
+                [style.background]="avatarTone(user.id).bg"
+                [style.color]="avatarTone(user.id).fg"
+              >
+                {{ initials(user.username) }}
+              </span>
+              <span class="account-username">{{ user.username }}</span>
+            </a>
+          }
+          <button type="button" class="btn btn-secondary btn-sm" (click)="auth.logout()">
+            <app-icon name="log-out" [size]="15" />
+            <span>Sign out</span>
+          </button>
+        </div>
+      } @else {
+        <nav class="app-nav app-nav-end" aria-label="Account navigation">
+          <a routerLink="/login" routerLinkActive="active">Sign in</a>
+          <a class="btn btn-primary btn-sm" routerLink="/register">Create account</a>
+        </nav>
+      }
+    </div>
   </header>
-  <main class="app-main">
+
+  <main id="main-content" class="app-main" tabindex="-1">
     <router-outlet />
   </main>
+
+  <footer class="app-footer">
+    <div class="app-footer-inner">
+      <span>SocialHub · Private-by-design social networking</span>
+      @if (auth.isAuthenticated()) {
+        <a routerLink="/profile/privacy">Privacy controls</a>
+      }
+    </div>
+  </footer>
 </div>

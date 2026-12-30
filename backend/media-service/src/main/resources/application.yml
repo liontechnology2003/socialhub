@@ -43,7 +43,22 @@ info:
 socialhub:
   security:
     secret: ${JWT_SECRET:socialhub-local-dev-jwt-secret-change-me-0123456789}
-
+  outbox:
+    enabled: true
+  media:
+    max-size-bytes: ${MEDIA_MAX_SIZE_BYTES:5242880}
+    max-dimension: ${MEDIA_MAX_DIMENSION:6000}
+    upload-url-ttl: ${MEDIA_UPLOAD_URL_TTL:PT10M}
+    download-url-ttl: ${MEDIA_DOWNLOAD_URL_TTL:PT10M}
+  storage:
+    endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
+    public-endpoint: ${MINIO_PUBLIC_ENDPOINT:${MINIO_ENDPOINT:http://localhost:9000}}
+    access-key: ${MINIO_ACCESS_KEY:socialhub_minio}
+    secret-key: ${MINIO_SECRET_KEY:socialhub_minio_dev_password}
+    bucket: ${MINIO_BUCKET:socialhub-media}
+    region: ${MINIO_REGION:us-east-1}
+  clients:
+    content-service-url: ${CONTENT_SERVICE_URI:http://localhost:8085}
 
 logging:
   structured:

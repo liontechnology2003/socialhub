@@ -1,96 +1,269 @@
 @if (loading()) {
-  <p class="muted">Loading profile…</p>
+  <section class="card profile-card stack" aria-label="Loading profile">
+    <div class="profile-cover skeleton" aria-hidden="true"></div>
+    <div class="profile-body stack">
+      <div class="profile-top">
+        <div class="skeleton skeleton-avatar avatar-overlap" aria-hidden="true"></div>
+        <div class="profile-heading stack-sm" style="flex: 1">
+          <div class="skeleton skeleton-line-lg"></div>
+          <div class="skeleton skeleton-line-sm"></div>
+        </div>
+      </div>
+      <div class="skeleton skeleton-line"></div>
+      <div class="skeleton skeleton-line" style="width: 72%"></div>
+    </div>
+  </section>
 } @else if (error(); as message) {
-  <div class="stack">
-    <div class="alert alert-error" role="alert">{{ message }}</div>
-    <a routerLink="/">Back to home</a>
+  <div class="card stack">
+    <div class="alert alert-error" role="alert">
+      <app-icon name="alert-circle" [size]="18" />
+      <span class="alert-content">{{ message }}</span>
+    </div>
+    <div>
+      <a class="btn btn-secondary" routerLink="/">
+        <app-icon name="arrow-left" [size]="16" />
+        <span>Back to home</span>
+      </a>
+    </div>
   </div>
 } @else if (profile(); as p) {
-  <section class="card profile-card stack">
-    <div class="profile-top">
-      <div class="avatar" aria-hidden="true">{{ initials(p.displayName) }}</div>
-      <div class="profile-heading">
-        <div class="row">
-          <h1>{{ p.displayName }}</h1>
-          @if (p.accountVisibility === 'PRIVATE') {
-            <span class="badge">Private account</span>
-          }
-        </div>
-        @if (showOwnerActions() && auth.currentUser(); as me) {
-          <p class="muted">{{ me.email }}</p>
-        }
-        @if (p.memberSince) {
-          <p class="muted">Member since {{ p.memberSince | date: 'longDate' }}</p>
-        }
-      </div>
+  <section class="card profile-card">
+    <div class="profile-cover" [class.cover-private]="p.accountVisibility === 'PRIVATE'">
+      <button
+        type="button"
+        class="btn btn-secondary btn-sm copy-link-btn"
+        (click)="copyProfileLink(p.userId)"
+        [title]="'Copy shareable link to this profile'"
+      >
+        <app-icon [name]="copiedLink() ? 'check' : 'copy'" [size]="14" />
+        <span>{{ copiedLink() ? 'Link copied' : 'Share profile' }}</span>
+      </button>
     </div>
 
-    @if (p.restricted) {
-      <p class="muted private-note">
-        This account is private. Only approved followers can see its profile details.
-      </p>
-    } @else if (p.bio) {
-      <p class="bio">{{ p.bio }}</p>
-    } @else if (showOwnerActions()) {
-      <p class="muted">You have not added a bio yet.</p>
-    }
+    <div class="profile-body stack">
+      <div class="profile-top">
+        <div
+          class="avatar avatar-overlap"
+          aria-hidden="true"
+          [style.background]="avatarTone(p.userId).bg"
+          [style.color]="avatarTone(p.userId).fg"
+        >
+          {{ initials(p.displayName) }}
+        </div>
 
-    @if (actionError(); as message) {
-      <div class="alert alert-error" role="alert">{{ message }}</div>
-    }
-    @if (actionSuccess(); as message) {
-      <div class="alert alert-success" role="status">{{ message }}</div>
-    }
+        <div class="profile-heading">
+          <div class="row">
+            <h1>{{ p.displayName }}</h1>
+            <span class="badge" [class.badge-primary]="p.accountVisibility === 'PUBLIC'">
+              <app-icon [name]="p.accountVisibility === 'PRIVATE' ? 'lock' : 'globe'" [size]="12" />
+              {{ p.accountVisibility === 'PRIVATE' ? 'Private account' : 'Public account' }}
+            </span>
+            @if (!showOwnerActions()) {
+              @if (isFriend()) {
+                <span class="badge badge-success">
+                  <app-icon name="user-check" [size]="12" />
+                  Friend
+                </span>
+              }
+              @if (isFollowing()) {
+                <span class="badge badge-primary">Following</span>
+              }
+              @if (blocked()) {
+                <span class="badge badge-warning">Blocked</span>
+              }
+            }
+          </div>
 
-    @if (showOwnerActions()) {
-      <div class="row profile-actions">
-        <a class="btn btn-primary" routerLink="/profile/edit">Edit profile</a>
-        <a class="btn btn-secondary" routerLink="/profile/privacy">Privacy settings</a>
-        <a class="btn btn-secondary" routerLink="/connections">Connections</a>
+          <div class="profile-meta">
+            @if (showOwnerActions() && auth.currentUser(); as me) {
+              <span>&#64;{{ me.username }}</span>
+              <span aria-hidden="true">·</span>
+              <span>{{ me.email }}</span>
+            }
+            @if (p.memberSince) {
+              @if (showOwnerActions() && auth.currentUser()) {
+                <span aria-hidden="true">·</span>
+              }
+              <span class="meta-item">
+                <app-icon name="calendar" [size]="14" />
+                Joined {{ p.memberSince | date: 'mediumDate' }}
+              </span>
+            }
+          </div>
+        </div>
       </div>
-    } @else if (userId() && auth.isAuthenticated()) {
-      <div class="row profile-actions">
-        @if (blocked()) {
-          <button type="button" class="btn btn-secondary" [disabled]="busy()" (click)="toggleBlock()">
-            Unblock
-          </button>
-        } @else {
-          @if (isFollowing()) {
-            <button type="button" class="btn btn-secondary" [disabled]="busy()" (click)="toggleFollow()">
-              Unfollow
-            </button>
-          } @else if (followPending()) {
-            <button type="button" class="btn btn-secondary" disabled>Follow request sent</button>
-          } @else {
-            <button type="button" class="btn btn-primary" [disabled]="busy()" (click)="toggleFollow()">
-              Follow
-            </button>
-          }
 
-          @if (isFriend()) {
-            <button type="button" class="btn btn-secondary" [disabled]="busy()" (click)="toggleFriend()">
-              Remove friend
-            </button>
-          } @else if (outgoingRequestId()) {
-            <button type="button" class="btn btn-secondary" [disabled]="busy()" (click)="toggleFriend()">
-              Cancel friend request
-            </button>
-          } @else {
-            <button type="button" class="btn btn-secondary" [disabled]="busy()" (click)="toggleFriend()">
-              Add friend
-            </button>
-          }
+      @if (p.restricted) {
+        <div class="private-callout">
+          <div class="private-callout-icon">
+            <app-icon name="lock" [size]="20" />
+          </div>
+          <div>
+            <strong>This account is private</strong>
+            <p class="muted">
+              Only approved followers can see this profile's bio and full details.
+            </p>
+          </div>
+        </div>
+      } @else if (p.bio) {
+        <p class="bio">{{ p.bio }}</p>
+      } @else if (showOwnerActions()) {
+        <div class="empty-bio">
+          <span class="muted">You have not added a bio yet.</span>
+          <a routerLink="/profile/edit">Add a short bio</a>
+        </div>
+      }
 
-          <button type="button" class="btn btn-danger" [disabled]="busy()" (click)="toggleBlock()">
-            Block
-          </button>
-        }
-      </div>
-    } @else if (userId()) {
-      <p class="muted">
-        <a routerLink="/login" [queryParams]="{ returnUrl: '/users/' + userId() }">Sign in</a>
-        to follow this account or send a friend request.
-      </p>
-    }
+      @if (showOwnerActions() && p.messagePermission !== null) {
+        <div class="privacy-summary" aria-label="Your privacy summary">
+          <div class="summary-chip">
+            <app-icon name="message" [size]="14" />
+            <span>Messages: <strong>{{ messagePermissionLabel(p.messagePermission) }}</strong></span>
+          </div>
+          <div class="summary-chip">
+            <app-icon name="activity" [size]="14" />
+            <span>Activity status: <strong>{{ p.showActivity ? 'Visible' : 'Hidden' }}</strong></span>
+          </div>
+        </div>
+      }
+
+      @if (actionError(); as message) {
+        <div class="alert alert-error" role="alert">
+          <app-icon name="alert-circle" [size]="18" />
+          <span class="alert-content">{{ message }}</span>
+        </div>
+      }
+      @if (actionSuccess(); as message) {
+        <div class="alert alert-success" role="status">
+          <app-icon name="check-circle" [size]="18" />
+          <span class="alert-content">{{ message }}</span>
+        </div>
+      }
+
+      @if (showOwnerActions()) {
+        <div class="row profile-actions">
+          <a class="btn btn-primary" routerLink="/profile/edit">
+            <app-icon name="edit" [size]="16" />
+            <span>Edit profile</span>
+          </a>
+          <a class="btn btn-secondary" routerLink="/profile/privacy">
+            <app-icon name="shield" [size]="16" />
+            <span>Privacy settings</span>
+          </a>
+          <a class="btn btn-secondary" routerLink="/connections">
+            <app-icon name="users" [size]="16" />
+            <span>Connections</span>
+          </a>
+        </div>
+      } @else if (userId() && auth.isAuthenticated()) {
+        <div class="stack-sm profile-actions">
+          <div class="row">
+            @if (blocked()) {
+              <button type="button" class="btn btn-secondary" [disabled]="busy()" (click)="unblock()">
+                <app-icon name="user-check" [size]="16" />
+                <span>Unblock user</span>
+              </button>
+            } @else {
+              @if (isFollowing()) {
+                <button type="button" class="btn btn-secondary" [disabled]="busy()" (click)="toggleFollow()">
+                  <app-icon name="check" [size]="16" />
+                  <span>Following</span>
+                </button>
+              } @else if (followPending()) {
+                <button type="button" class="btn btn-secondary" disabled>
+                  <app-icon name="clock" [size]="16" />
+                  <span>Follow request sent</span>
+                </button>
+              } @else {
+                <button type="button" class="btn btn-primary" [disabled]="busy()" (click)="toggleFollow()">
+                  <app-icon name="user-plus" [size]="16" />
+                  <span>Follow</span>
+                </button>
+              }
+
+              @if (isFriend()) {
+                <button
+                  type="button"
+                  class="btn btn-secondary"
+                  [disabled]="busy()"
+                  (click)="requestConfirm('remove-friend')"
+                >
+                  <app-icon name="user-minus" [size]="16" />
+                  <span>Remove friend</span>
+                </button>
+              } @else if (outgoingRequestId()) {
+                <button
+                  type="button"
+                  class="btn btn-secondary"
+                  [disabled]="busy()"
+                  (click)="sendOrCancelFriendRequest()"
+                >
+                  <app-icon name="x" [size]="16" />
+                  <span>Cancel friend request</span>
+                </button>
+              } @else {
+                <button
+                  type="button"
+                  class="btn btn-secondary"
+                  [disabled]="busy()"
+                  (click)="sendOrCancelFriendRequest()"
+                >
+                  <app-icon name="user-plus" [size]="16" />
+                  <span>Add friend</span>
+                </button>
+              }
+
+              <button
+                type="button"
+                class="btn btn-danger"
+                [disabled]="busy()"
+                (click)="requestConfirm('block')"
+              >
+                <app-icon name="ban" [size]="16" />
+                <span>Block</span>
+              </button>
+            }
+          </div>
+
+          @if (pendingConfirm() === 'remove-friend') {
+            <div class="alert alert-warning confirm-bar" role="region" aria-label="Confirm friend removal">
+              <app-icon name="alert-circle" [size]="18" />
+              <span class="alert-content">Remove <strong>{{ p.displayName }}</strong> from your friends?</span>
+              <div class="row">
+                <button type="button" class="btn btn-danger-solid btn-sm" [disabled]="busy()" (click)="confirmRemoveFriend()">
+                  Remove
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" [disabled]="busy()" (click)="cancelConfirm()">
+                  Cancel
+                </button>
+              </div>
+            </div>
+          } @else if (pendingConfirm() === 'block') {
+            <div class="alert alert-error confirm-bar" role="region" aria-label="Confirm block">
+              <app-icon name="ban" [size]="18" />
+              <span class="alert-content">
+                Block <strong>{{ p.displayName }}</strong>? This removes any existing friendship or follow relationship.
+              </span>
+              <div class="row">
+                <button type="button" class="btn btn-danger-solid btn-sm" [disabled]="busy()" (click)="confirmBlock()">
+                  Confirm block
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" [disabled]="busy()" (click)="cancelConfirm()">
+                  Cancel
+                </button>
+              </div>
+            </div>
+          }
+        </div>
+      } @else if (userId()) {
+        <div class="alert alert-info">
+          <app-icon name="log-in" [size]="18" />
+          <span class="alert-content">
+            <a routerLink="/login" [queryParams]="{ returnUrl: '/users/' + userId() }">Sign in</a>
+            to follow this account or send a friend request.
+          </span>
+        </div>
+      }
+    </div>
   </section>
 }

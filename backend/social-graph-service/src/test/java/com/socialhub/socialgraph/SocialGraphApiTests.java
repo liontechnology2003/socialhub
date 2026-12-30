@@ -347,6 +347,59 @@ class SocialGraphApiTests {
     }
 
     @Test
+    void relationshipContextReflectsFriendshipFollowAndBlocks() throws Exception {
+        UUID alice = UUID.randomUUID();
+        UUID bob = UUID.randomUUID();
+        RequestPostProcessor aliceJwt = jwtUser(alice);
+        RequestPostProcessor bobJwt = jwtUser(bob);
+
+        // No relationship yet.
+        mockMvc.perform(get("/internal/users/{userId}/relationship-context", bob).with(aliceJwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.friend").value(false))
+                .andExpect(jsonPath("$.following").value(false))
+                .andExpect(jsonPath("$.followedBy").value(false))
+                .andExpect(jsonPath("$.blocked").value(false));
+
+        String requestId = json(mockMvc.perform(post("/api/v1/users/{userId}/friend-requests", bob)
+                                .with(aliceJwt))
+                        .andExpect(status().isCreated())
+                        .andReturn())
+                .get("id")
+                .asString();
+        mockMvc.perform(post("/api/v1/friend-requests/{id}/accept", requestId).with(bobJwt))
+                .andExpect(status().isOk());
+        mockMvc.perform(put("/api/v1/users/{userId}/follow", bob).with(aliceJwt))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/internal/users/{userId}/relationship-context", bob).with(aliceJwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.friend").value(true))
+                .andExpect(jsonPath("$.following").value(true))
+                .andExpect(jsonPath("$.followedBy").value(false))
+                .andExpect(jsonPath("$.blocked").value(false));
+        mockMvc.perform(get("/internal/users/{userId}/relationship-context", alice).with(bobJwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.friend").value(true))
+                .andExpect(jsonPath("$.following").value(false))
+                .andExpect(jsonPath("$.followedBy").value(true));
+
+        mockMvc.perform(put("/api/v1/users/{userId}/block", bob).with(aliceJwt))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/internal/users/{userId}/relationship-context", bob).with(aliceJwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.friend").value(false))
+                .andExpect(jsonPath("$.following").value(false))
+                .andExpect(jsonPath("$.blocked").value(true));
+        mockMvc.perform(get("/internal/users/{userId}/relationship-context", alice).with(bobJwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.blocked").value(true));
+
+        mockMvc.perform(get("/internal/users/{userId}/relationship-context", bob))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void unauthenticatedRequestsAreRejected() throws Exception {
         UUID user = UUID.randomUUID();
         mockMvc.perform(get("/api/v1/me/friends"))

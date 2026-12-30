@@ -1,3 +1,4 @@
+import { DatePipe } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -5,10 +6,11 @@ import { finalize } from 'rxjs';
 import { apiErrorMessage } from '../../core/api-error';
 import { AccountVisibility, MessagePermission } from '../../core/api.models';
 import { ProfileService } from '../../core/profile.service';
+import { Icon } from '../../shared/icon';
 
 @Component({
   selector: 'app-privacy-settings',
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [DatePipe, ReactiveFormsModule, RouterLink, Icon],
   templateUrl: './privacy-settings.html',
   styleUrl: './privacy-settings.scss',
 })
@@ -20,6 +22,7 @@ export class PrivacySettingsPage {
   protected readonly saving = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly success = signal<string | null>(null);
+  protected readonly updatedAt = signal<string | null>(null);
 
   protected readonly form = this.fb.nonNullable.group({
     accountVisibility: this.fb.nonNullable.control<AccountVisibility>('PUBLIC', Validators.required),
@@ -30,11 +33,12 @@ export class PrivacySettingsPage {
   constructor() {
     this.profileService.getPrivacy().subscribe({
       next: (privacy) => {
-        this.form.patchValue({
+        this.form.reset({
           accountVisibility: privacy.accountVisibility,
           messagePermission: privacy.messagePermission,
           showActivity: privacy.showActivity,
         });
+        this.updatedAt.set(privacy.updatedAt);
         this.loading.set(false);
       },
       error: (err) => {
@@ -57,11 +61,12 @@ export class PrivacySettingsPage {
       .pipe(finalize(() => this.saving.set(false)))
       .subscribe({
         next: (privacy) => {
-          this.form.patchValue({
+          this.form.reset({
             accountVisibility: privacy.accountVisibility,
             messagePermission: privacy.messagePermission,
             showActivity: privacy.showActivity,
           });
+          this.updatedAt.set(privacy.updatedAt);
           this.success.set('Privacy settings saved.');
         },
         error: (err) => this.error.set(apiErrorMessage(err, 'Unable to save your privacy settings.')),
