@@ -1,0 +1,21 @@
+package com.socialhub.messaging.web.dto;
+
+import com.socialhub.messaging.domain.ConversationType;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+/** Summary of a conversation for list views. */
+public record ConversationSummary(
+        UUID id,
+        ConversationType type,
+        String title,
+        Instant updatedAt,
+        List<UUID> participantIds) {
+
+    public static ConversationSummary from(
+            com.socialhub.messaging.domain.Conversation c,
+            List<UUID> participantIds) {
+        return new ConversationSummary(c.getId(), c.getType(), c.getTitle(), c.getUpdatedAt(), participantIds);
+    }
+}

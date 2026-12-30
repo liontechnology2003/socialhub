@@ -43,6 +43,9 @@ info:
 socialhub:
   security:
     secret: ${JWT_SECRET:socialhub-local-dev-jwt-secret-change-me-0123456789}
+  outbox:
+    enabled: true
+    publisher-enabled: true
 
 
 logging:

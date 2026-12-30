@@ -215,8 +215,8 @@ npm test -- --watch=false
 | `/api/v1/posts/**`, `/api/v1/comments/**` | content-service | Placeholder (Phase 3) |
 | `/api/v1/feed/**` | feed-service | Placeholder (Phase 4) |
 | `/api/v1/stories/**` | story-service | Placeholder (Phase 4) |
-| `/api/v1/conversations/**`, `/ws/**` | messaging-service | Placeholder (Phase 5) |
-| `/api/v1/notifications/**` | notification-service | Placeholder (Phase 5) |
+| `/api/v1/conversations/**`, `/ws/**` | messaging-service | Implemented (Phase 5) |
+| `/api/v1/notifications/**` | notification-service | Implemented (Phase 5) |
 | `/api/v1/groups/**` | group-service | Placeholder (Phase 6) |
 
 Upstream URIs are overridable with `*_SERVICE_URI` environment variables (see
