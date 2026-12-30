@@ -20,11 +20,9 @@ Database conventions and migration notes (SRS §9).
 | group-service | `group_db` | `group_user` |
 
 - Migrations use Flyway at `src/main/resources/db/migration` per service.
-- Phase 1 includes a placeholder `V1__baseline.sql` per service; Phases 2–4
-  replace the baselines for auth, profile, social graph, media, content, feed,
-  and story services (Phases 5–6 keep placeholders until their domain tables
-  arrive). Use UUID primary keys, `TIMESTAMPTZ`, and database constraints for
-  uniqueness and invariants.
+- Phase 1 includes a placeholder `V1__baseline.sql` per service; Phases 2–6
+  replace the baselines for all services. Use UUID primary keys, `TIMESTAMPTZ`,
+  and database constraints for uniqueness and invariants.
 - Never create cross-database foreign keys; reference other services by UUID.
 
 ## Phase 2 schemas
@@ -119,4 +117,39 @@ Database conventions and migration notes (SRS §9).
   (`expires_at > created_at`).
 - `story_view` — `id` UUID PK, `story_id` FK → `story`, `viewer_id`, `viewed_at`,
   unique `(story_id, viewer_id)`.
+- `outbox_event` — transactional outbox table.
+
+## Phase 5 schemas
+
+### `notification_db` (notification-service `V1__baseline.sql`)
+
+- `notification` — `id` UUID PK, `user_id`, `type` (`SYSTEM`/`FRIEND_REQUEST`/
+  `FOLLOW`/`LIKE`/`COMMENT`/`MENTION`/`STORY`/`MESSAGE`/`WELCOME`), `title`,
+  `content`, `related_entity_type`, `related_entity_id`, `read` (boolean),
+  `created_at`, `read_at`; index on `(user_id, created_at DESC)` and partial
+  index for unread notifications.
+- `outbox_event` — transactional outbox table.
+
+### `messaging_db` (messaging-service `V1__baseline.sql`)
+
+- `conversation` — `id` UUID PK, `type` (`DIRECT`/`GROUP`), `title`, `created_at`,
+  `updated_at`.
+- `conversation_participant` — composite PK (`conversation_id`, `user_id`),
+  `joined_at`, `last_read_at`; index on `user_id`.
+- `message` — `id` UUID PK, `conversation_id` FK → `conversation`, `sender_id`,
+  `content`, `message_type` (`TEXT`/`SYSTEM`), `created_at`, `edited_at`;
+  index on `(conversation_id, created_at DESC)`.
+- `outbox_event` — transactional outbox table.
+
+## Phase 6 schemas
+
+### `group_db` (group-service `V1__baseline.sql`)
+
+- `social_group` — `id` UUID PK, `name` (≤100), `description` (≤500),
+  `visibility` (`PUBLIC`/`PRIVATE`), `owner_id`, `created_at`, `updated_at`.
+- `group_member` — composite PK (`group_id`, `user_id`), `role`
+  (`OWNER`/`ADMIN`/`MEMBER`), `joined_at`; index on `user_id`.
+- `group_join_request` — `id` UUID PK, `group_id` FK → `social_group`, `user_id`,
+  `status` (`PENDING`/`APPROVED`/`REJECTED`), `created_at`, `updated_at`;
+  unique `(group_id, user_id)`; indexes on `group_id` and `user_id`.
 - `outbox_event` — transactional outbox table.

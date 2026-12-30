@@ -102,3 +102,56 @@ Browser SPA ──> API Gateway ──> auth-service (auth_db)
   `story_view`), enforces visibility rules on `/api/v1/stories/feed` and view
   recording, and answers `media-service` `/internal/media/{mediaId}/visibility`
   for active story images.
+
+## Phase 5 additions — notifications and messaging
+
+- **Notification Service (`notification_db`)**: owns notifications (`notification`,
+  `outbox_event`). Consumes outbox events from other services
+  (`UserRegistered`, `FriendRequestSent`, `FriendshipEstablished`, `FollowAccepted`,
+  `PostPublished`, `StoryPublished`, `MessageSent`) idempotently via
+  `NotificationEventConsumer` (DLQ on repeated failure) and creates `WELCOME`,
+  `FRIEND_REQUEST`, `FOLLOW`, `STORY`, `MESSAGE` and `SYSTEM` notifications.
+  Exposes `GET/POST/PATCH /api/v1/notifications` with unread counts and
+  mark-as-read.
+- **Messaging Service (`messaging_db`)**: owns conversations and messages
+  (`conversation`, `conversation_participant`, `message`, `outbox_event`).
+  Exposes REST endpoints `GET/POST /api/v1/conversations`,
+  `GET/POST/PATCH /api/v1/conversations/{id}/messages` and a WebSocket handler
+  at `/ws` for real-time message delivery (`join`/`send` frames). Session-based
+  fan-out within a single instance; multi-instance deployments require a
+  distributed message broker for cross-instance broadcast.
+
+## Phase 6 additions — communities (groups)
+
+- **Group Service (`group_db`)**: owns groups, membership and join requests
+  (`social_group`, `group_member`, `group_join_request`, `outbox_event`).
+  Groups are `PUBLIC` (anyone can view/join) or `PRIVATE` (membership requires
+  an approved join request). Roles: `OWNER`, `ADMIN`, `MEMBER`. Only the owner
+  can create/update/delete groups and add/remove members directly; admins can
+  decide join requests. Exposes `GET/POST/PATCH/DELETE /api/v1/groups`,
+  `GET/POST/DELETE /api/v1/groups/{id}/members`, and
+  `GET/POST/POST /api/v1/groups/{id}/join-requests`.
+
+## Complete service map
+
+```text
+Browser SPA (:4200)
+        |
+        v  /api, /ws (dev proxy)
+API Gateway (:8080)  ── CORS, correlation IDs, routing
+        |
+        +--> auth-service (:8081) ────────── auth_db
+        +--> profile-service (:8082) ─────── profile_db
+        +--> social-graph-service (:8083) ── social_db
+        +--> media-service (:8084) ───────── media_db ──> MinIO
+        +--> content-service (:8085) ─────── content_db
+        +--> feed-service (:8086) ────────── feed_db
+        +--> story-service (:8087) ───────── story_db
+        +--> messaging-service (:8088) ───── messaging_db (+ WebSocket /ws)
+        +--> notification-service (:8089) ── notification_db
+        +--> group-service (:8090) ───────── group_db
+
+All business services use RabbitMQ (:5672) via the transactional outbox
+pattern (exchange: socialhub.events) and own one PostgreSQL database on the
+shared local PostgreSQL instance (:5432).
+```
