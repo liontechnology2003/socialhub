@@ -181,6 +181,7 @@ class GroupIntegrationTests {
                                 .subject(MEMBER_SUBJECT)
                                 .issuer("socialhub-auth")
                                 .audience(Set.of("socialhub-api"))))
+                        .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isCreated())
                 .andReturn();
         String requestId = json(requestResult).get("id").asString();
@@ -191,6 +192,7 @@ class GroupIntegrationTests {
                                 .subject(OWNER_SUBJECT)
                                 .issuer("socialhub-auth")
                                 .audience(Set.of("socialhub-api"))))
+                        .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andReturn();
         JsonNode requestsJson = json(requestsResult);
