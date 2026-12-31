@@ -28,7 +28,7 @@ public class MessageController {
     @GetMapping
     public MessagePageResponse list(
             @PathVariable UUID conversationId,
-            @PageableDefault(size = 50, sort = "createdAt,desc") Pageable pageable) {
+            @PageableDefault(size = 50, sort = "createdAt", direction = org.springframework.data.domain.Sort.Direction.DESC) Pageable pageable) {
         var page = service.getMessages(conversationId, pageable);
         var messages = page.getContent().stream().map(MessageResponse::from).toList();
         return new MessagePageResponse(

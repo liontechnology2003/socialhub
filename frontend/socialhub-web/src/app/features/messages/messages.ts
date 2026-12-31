@@ -7,7 +7,8 @@ import { ProfileService } from '../../core/profile.service';
 import { SocialGraphService } from '../../core/social-graph.service';
 import { MessagingService } from '../../core/messaging.service';
 import { MessagingInboxService } from '../../core/messaging-inbox.service';
-import { ConversationSummary, ConversationResponse, MessageItem, MessagePageResponse } from '../../core/api.models';
+import { ConversationSummary, ConversationResponse, MessageItem, MessagePageResponse, PublicProfile } from '../../core/api.models';
+import { finalize } from 'rxjs';
 import { Icon } from '../../shared/icon';
 import { getAvatarTone, getInitials, formatRelativeTime } from '../../shared/avatar-utils';
 
@@ -65,6 +66,9 @@ export class MessagesPage {
       .find((pid) => pid === otherId);
   });
 
+  protected readonly otherParticipantProfile = signal<PublicProfile | null>(null);
+  protected readonly otherParticipantLoading = signal(false);
+
   constructor() {
     // Handle deep link to conversation
     this.route.paramMap.subscribe((params) => {
@@ -88,6 +92,25 @@ export class MessagesPage {
     this.startThreadPolling(conversationId);
     // Update URL without navigation
     this.router.navigate([], { relativeTo: this.route, queryParams: { conv: conversationId }, queryParamsHandling: 'merge' });
+    // Fetch other participant's profile for display name
+    const conv = this.conversations().find((c) => c.id === conversationId);
+    if (conv && this.auth.currentUser()) {
+      const myId = this.auth.currentUser()!.id;
+      const otherId = conv.participantIds.find((pid) => pid !== myId);
+      if (otherId) {
+        this.otherParticipantLoading.set(true);
+        this.profileService.getPublicProfile(otherId).subscribe({
+          next: (profile) => {
+            this.otherParticipantProfile.set(profile);
+            this.otherParticipantLoading.set(false);
+          },
+          error: () => {
+            this.otherParticipantProfile.set(null);
+            this.otherParticipantLoading.set(false);
+          },
+        });
+      }
+    }
   }
 
   protected closeThread(): void {
@@ -99,13 +122,14 @@ export class MessagesPage {
   // Message loading
   protected loadMessages(conversationId: string, page: number, reset = false): void {
     this.loadingMessages.set(true);
-    this.messaging.listMessages(conversationId, page, 50).subscribe({
+    this.messaging.listMessages(conversationId, page, 50).pipe(
+      finalize(() => this.loadingMessages.set(false)),
+    ).subscribe({
       next: (res: MessagePageResponse) => {
         const newMessages = [...res.messages].reverse(); // API returns newest first; we want oldest first
         this.messages.update((current) => (reset ? newMessages : [...newMessages, ...current]));
         this.messagesPage.set(page);
         this.messagesHasMore.set(page < res.totalPages - 1);
-        this.loadingMessages.set(false);
         // Mark read when opening thread
         if (page === 0 && res.messages.length > 0) {
           const latestMsg = res.messages[0];
@@ -115,9 +139,6 @@ export class MessagesPage {
             list.map((c) => (c.id === conversationId ? { ...c, unreadCount: 0 } : c)),
           );
         }
-      },
-      error: () => {
-        this.loadingMessages.set(false);
       },
     });
   }
@@ -315,6 +336,8 @@ export class MessagesPage {
   }
 
   protected otherParticipantName(conv: ConversationSummary): string {
+    const profile = this.otherParticipantProfile();
+    if (profile) return profile.displayName;
     const otherId = this.otherParticipant();
     return otherId ?? 'Unknown';
   }

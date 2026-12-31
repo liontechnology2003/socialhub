@@ -2,7 +2,7 @@ import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Observable, catchError, forkJoin, of, switchMap } from 'rxjs';
+import { Observable, catchError, forkJoin, map, of, switchMap } from 'rxjs';
 import { apiErrorMessage } from '../../core/api-error';
 import {
   AccountVisibility,
@@ -235,10 +235,20 @@ export class ProfilePage {
       return;
     }
     this.beginAction();
-    this.messaging.createConversation({ otherUserId: target }).subscribe({
-      next: (conv) => {
-        this.finishAction('Conversation started.');
-        void this.router.navigate(['/messages', conv.id]);
+    // Resolve username to UUID if needed
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const resolved$ = uuidRegex.test(target)
+      ? this.auth.resolveUsernameToUuid(target).pipe(map(uuid => uuid))
+      : this.auth.resolveUsernameToUuid(target);
+    resolved$.subscribe({
+      next: (uuid) => {
+        this.messaging.createConversation({ otherUserId: uuid }).subscribe({
+          next: (conv) => {
+            this.finishAction('Conversation started.');
+            void this.router.navigate(['/messages', conv.id]);
+          },
+          error: (err) => this.failAction(err),
+        });
       },
       error: (err) => this.failAction(err),
     });
