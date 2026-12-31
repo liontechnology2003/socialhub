@@ -79,7 +79,7 @@ public class ConversationService {
 
     @Transactional(readOnly = true)
     public Optional<Message> getLastMessage(UUID conversationId) {
-        return messageRepository.findTopByConversationIdOrderByCreatedAtDesc(conversationId);
+        return messageRepository.findFirstByConversationIdOrderByCreatedAtDescIdDesc(conversationId);
     }
 
     @Transactional(readOnly = true)

@@ -8,8 +8,6 @@ import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 /** Data access for {@link Message} entities. */
@@ -22,13 +20,7 @@ public interface MessageRepository extends JpaRepository<Message, UUID> {
 
     boolean existsByIdAndConversationId(UUID id, UUID conversationId);
 
-    @Query(
-            value = """
-                SELECT m FROM Message m
-                WHERE m.conversationId = :conversationId
-                ORDER BY m.createdAt DESC
-                """)
-    Optional<Message> findTopByConversationIdOrderByCreatedAtDesc(@Param("conversationId") UUID conversationId);
+    Optional<Message> findFirstByConversationIdOrderByCreatedAtDescIdDesc(UUID conversationId);
 
     long countByConversationIdAndSenderIdNot(UUID conversationId, UUID senderId);
 
