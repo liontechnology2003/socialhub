@@ -3,11 +3,14 @@ package com.socialhub.messaging.service;
 import com.socialhub.messaging.domain.Conversation;
 import com.socialhub.messaging.domain.ConversationType;
 import com.socialhub.messaging.domain.ConversationParticipant;
+import com.socialhub.messaging.domain.Message;
 import com.socialhub.messaging.repository.ConversationParticipantRepository;
 import com.socialhub.messaging.repository.ConversationRepository;
+import com.socialhub.messaging.repository.MessageRepository;
 import com.socialhub.platform.common.security.CurrentUser;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,12 +21,15 @@ public class ConversationService {
 
     private final ConversationRepository conversationRepository;
     private final ConversationParticipantRepository participantRepository;
+    private final MessageRepository messageRepository;
 
     public ConversationService(
             ConversationRepository conversationRepository,
-            ConversationParticipantRepository participantRepository) {
+            ConversationParticipantRepository participantRepository,
+            MessageRepository messageRepository) {
         this.conversationRepository = conversationRepository;
         this.participantRepository = participantRepository;
+        this.messageRepository = messageRepository;
     }
 
     @Transactional
@@ -62,6 +68,30 @@ public class ConversationService {
     public List<Conversation> listConversations() {
         UUID userId = CurrentUser.requireId();
         return conversationRepository.findByParticipant(userId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<UUID> getParticipantIds(UUID conversationId) {
+        return participantRepository.findByConversationId(conversationId).stream()
+                .map(ConversationParticipant::getUserId)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<Message> getLastMessage(UUID conversationId) {
+        return messageRepository.findTopByConversationIdOrderByCreatedAtDesc(conversationId);
+    }
+
+    @Transactional(readOnly = true)
+    public int getUnreadCount(UUID conversationId, UUID userId) {
+        return participantRepository.findByConversationAndUser(conversationId, userId)
+                .map(p -> {
+                    if (p.getLastReadAt() == null) {
+                        return (int) messageRepository.countByConversationIdAndSenderIdNot(conversationId, userId);
+                    }
+                    return (int) messageRepository.countByConversationIdAndSenderIdNotAndCreatedAtAfter(conversationId, userId, p.getLastReadAt());
+                })
+                .orElse(0);
     }
 
     @Transactional(readOnly = true)

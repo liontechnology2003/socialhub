@@ -289,15 +289,26 @@
                 </button>
               </div>
             } @else {
-              <button
-                type="button"
-                class="btn btn-secondary btn-sm"
-                [disabled]="busy()"
-                (click)="askRemoveFriend(friend.userId)"
-              >
-                <app-icon name="user-minus" [size]="14" />
-                <span>Remove friend</span>
-              </button>
+              <div class="row" style="gap: 0.4rem;">
+                <button
+                  type="button"
+                  class="btn btn-secondary btn-sm"
+                  [disabled]="busy()"
+                  (click)="askRemoveFriend(friend.userId)"
+                >
+                  <app-icon name="user-minus" [size]="14" />
+                  <span>Remove friend</span>
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-primary btn-sm"
+                  [disabled]="busy()"
+                  (click)="startConversation(friend.userId)"
+                >
+                  <app-icon name="message" [size]="14" />
+                  <span>Message</span>
+                </button>
+              </div>
             }
           </div>
         }
@@ -407,7 +418,18 @@
                 <span class="muted small">Following since {{ follower.since | date: 'mediumDate' }}</span>
               </div>
             </div>
-            <a class="btn btn-secondary btn-sm" [routerLink]="['/users', follower.userId]">View profile</a>
+            <div class="row" style="gap: 0.4rem;">
+              <a class="btn btn-secondary btn-sm" [routerLink]="['/users', follower.userId]">View profile</a>
+              <button
+                type="button"
+                class="btn btn-primary btn-sm"
+                [disabled]="busy()"
+                (click)="startConversation(follower.userId)"
+              >
+                <app-icon name="message" [size]="14" />
+                <span>Message</span>
+              </button>
+            </div>
           </div>
         }
       }
@@ -452,7 +474,18 @@
                 <span class="muted small">Since {{ followed.since | date: 'mediumDate' }}</span>
               </div>
             </div>
-            <a class="btn btn-secondary btn-sm" [routerLink]="['/users', followed.userId]">View profile</a>
+            <div class="row" style="gap: 0.4rem;">
+              <a class="btn btn-secondary btn-sm" [routerLink]="['/users', followed.userId]">View profile</a>
+              <button
+                type="button"
+                class="btn btn-primary btn-sm"
+                [disabled]="busy()"
+                (click)="startConversation(followed.userId)"
+              >
+                <app-icon name="message" [size]="14" />
+                <span>Message</span>
+              </button>
+            </div>
           </div>
         }
       }

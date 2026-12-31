@@ -1,0 +1,725 @@
+.ig-messages {
+  height: 100%;
+  min-height: 0;
+}
+
+.ig-messages-split {
+  display: grid;
+  grid-template-columns: 380px 1fr;
+  height: 100%;
+  max-height: calc(100vh - 1.5rem);
+  min-height: 0;
+}
+
+/* --- Inbox ---------------------------------------------------------------- */
+
+.ig-inbox {
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--ig-border);
+  background: var(--ig-surface);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.ig-inbox-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--ig-border);
+  flex-shrink: 0;
+}
+
+.ig-inbox-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.ig-inbox-title-row h1 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.ig-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: var(--ig-blue);
+  color: #fff;
+  font-size: 0.6875rem;
+  font-weight: 700;
+}
+
+.ig-inbox-loading,
+.ig-inbox-error,
+.ig-inbox-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--ig-text-muted);
+  gap: 0.75rem;
+}
+
+.ig-inbox-skeleton {
+  width: 100%;
+  height: 72px;
+  border-radius: 0;
+}
+
+.ig-inbox-error {
+  gap: 0.5rem;
+  color: var(--ig-red);
+}
+
+.ig-inbox-empty h3 {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--ig-text);
+}
+
+.ig-inbox-empty p {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.ig-inbox-list {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.ig-inbox-row {
+  display: grid;
+  grid-template-columns: 48px 1fr auto;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.75rem 1rem;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms var(--ease-standard);
+
+  &:hover {
+    background: #f2f2f2;
+  }
+
+  &.active {
+    background: #f5f5f5;
+    outline: 2px solid var(--ig-blue);
+    outline-offset: -2px;
+  }
+
+  &.unread .ig-inbox-preview span {
+    font-weight: 600;
+  }
+}
+
+.ig-inbox-avatar {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  font-size: 0.9rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.ig-inbox-content {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.ig-inbox-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.ig-inbox-main strong {
+  font-size: 0.875rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ig-inbox-time {
+  font-size: 0.6875rem;
+  color: var(--ig-text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ig-inbox-preview {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.ig-inbox-preview span {
+  font-size: 0.8125rem;
+  color: var(--ig-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.ig-unread-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ig-blue);
+  flex-shrink: 0;
+}
+
+.ig-inbox-unread-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.1rem;
+  height: 1.1rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: var(--ig-blue);
+  color: #fff;
+  font-size: 0.625rem;
+  font-weight: 700;
+  flex-shrink: 0;
+  margin-left: 0.5rem;
+}
+
+/* --- Thread --------------------------------------------------------------- */
+
+.ig-thread {
+  display: flex;
+  flex-direction: column;
+  background: var(--ig-bg);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.ig-thread-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  color: var(--ig-text-muted);
+  gap: 0.75rem;
+  padding: 2rem;
+  text-align: center;
+
+  h2 {
+    margin: 0;
+    font-size: 1rem;
+    color: var(--ig-text);
+  }
+}
+
+.ig-thread-content {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  max-width: 720px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+.ig-thread-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--ig-border);
+  background: var(--ig-surface);
+  flex-shrink: 0;
+}
+
+.ig-back-btn {
+  display: grid;
+  place-items: center;
+  padding: 0.25rem;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ig-text);
+  cursor: pointer;
+
+  &:hover {
+    background: #f2f2f2;
+  }
+}
+
+.ig-thread-avatar-link {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  text-decoration: none;
+  flex-shrink: 0;
+}
+
+.ig-thread-avatar {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.ig-thread-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.ig-thread-name {
+  color: var(--ig-text);
+  font-weight: 600;
+  font-size: 0.95rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &:hover {
+    color: var(--ig-text);
+  }
+}
+
+.ig-thread-actions {
+  display: flex;
+  gap: 0.15rem;
+  flex-shrink: 0;
+}
+
+.ig-thread-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-height: 0;
+}
+
+.ig-thread-loading {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem;
+}
+
+.ig-msg-skeleton {
+  height: 60px;
+  border-radius: 18px;
+  max-width: 70%;
+  align-self: flex-start;
+
+  &.own {
+    align-self: flex-end;
+  }
+}
+
+.ig-load-more {
+  align-self: center;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--ig-border);
+  border-radius: var(--radius-pill);
+  background: var(--ig-surface);
+  color: var(--ig-text);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+
+  &:hover {
+    background: #f2f2f2;
+  }
+}
+
+.ig-day-separator {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0.5rem 0;
+  color: var(--ig-text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+
+  span {
+    background: var(--ig-bg);
+    padding: 0 0.75rem;
+  }
+
+  &::before,
+  &::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--ig-border);
+  }
+}
+
+.ig-message {
+  display: flex;
+  gap: 0.5rem;
+  max-width: 85%;
+  align-items: flex-end;
+
+  &.own {
+    align-self: flex-end;
+    flex-direction: row-reverse;
+  }
+
+  &.grouped .ig-msg-avatar {
+    visibility: hidden;
+  }
+}
+
+.ig-msg-avatar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  font-size: 0.7rem;
+  font-weight: 700;
+  flex-shrink: 0;
+  margin-bottom: 0.25rem;
+}
+
+.ig-msg-bubble {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.55rem 0.85rem;
+  border-radius: 18px;
+  max-width: 100%;
+  word-wrap: break-word;
+
+  .own & {
+    background: var(--ig-blue);
+    color: #fff;
+    border-bottom-right-radius: 4px;
+  }
+
+  .own:not(&) {
+    background: #efefef;
+    color: var(--ig-text);
+    border-bottom-left-radius: 4px;
+  }
+}
+
+.ig-msg-text {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ig-msg-time {
+  font-size: 0.625rem;
+  color: inherit;
+  opacity: 0.7;
+  align-self: flex-end;
+}
+
+.ig-thread-compose {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--ig-border);
+  background: var(--ig-surface);
+  flex-shrink: 0;
+}
+
+.ig-composer-input {
+  flex: 1;
+  min-height: 40px;
+  max-height: 140px;
+  padding: 0.5rem 0.85rem;
+  border: 1px solid var(--ig-border);
+  border-radius: var(--radius-pill);
+  background: #fafafa;
+  color: var(--ig-text);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  resize: none;
+  outline: none;
+
+  &:focus {
+    border-color: #a8a8a8;
+    background: #fff;
+  }
+
+  &::placeholder {
+    color: #a8a8a8;
+  }
+}
+
+.ig-send-btn {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ig-blue);
+  color: #fff;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 120ms var(--ease-standard);
+
+  &:hover:not(:disabled) {
+    background: var(--ig-blue-hover);
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+}
+
+/* --- Compose Modal -------------------------------------------------------- */
+
+.ig-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.ig-modal {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 90;
+  width: 90%;
+  max-width: 420px;
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  background: var(--ig-surface);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
+}
+
+.ig-compose-modal {
+  max-height: 70vh;
+}
+
+.ig-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--ig-border);
+
+  h2 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+}
+
+.ig-modal-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0;
+  min-height: 0;
+}
+
+.ig-compose-search {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--ig-border);
+  position: relative;
+
+  app-icon {
+    color: var(--ig-text-muted);
+    flex-shrink: 0;
+  }
+
+  input {
+    flex: 1;
+    border: 0;
+    background: transparent;
+    font-size: 0.95rem;
+    color: var(--ig-text);
+    outline: none;
+
+    &::placeholder {
+      color: var(--ig-text-muted);
+    }
+  }
+
+  .spinner {
+    position: absolute;
+    right: 1.25rem;
+  }
+}
+
+.ig-compose-list {
+  list-style: none;
+  margin: 0;
+  padding: 0.5rem 0;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.ig-compose-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1.25rem;
+  cursor: pointer;
+  transition: background-color 120ms var(--ease-standard);
+
+  &:hover {
+    background: #f2f2f2;
+  }
+}
+
+.ig-compose-avatar {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  font-size: 0.85rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.ig-compose-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+
+  strong {
+    font-size: 0.875rem;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .muted {
+    font-size: 0.75rem;
+  }
+}
+
+.ig-compose-empty {
+  padding: 2rem 1.25rem;
+  text-align: center;
+  color: var(--ig-text-muted);
+  font-size: 0.875rem;
+}
+
+/* --- Responsive ----------------------------------------------------------- */
+
+@media (max-width: 900px) {
+  .ig-messages-split {
+    grid-template-columns: 1fr;
+  }
+
+  .ig-inbox {
+    border-right: 0;
+    border-bottom: 1px solid var(--ig-border);
+  }
+
+  .ig-thread {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    background: var(--ig-bg);
+    transform: translateX(100%);
+    transition: transform 200ms var(--ease-standard);
+
+    &.mobile-open {
+      transform: translateX(0);
+    }
+  }
+
+  .ig-thread-header {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+
+  .ig-back-btn {
+    display: grid;
+  }
+}
+
+@media (max-width: 767px) {
+  .ig-messages {
+    height: calc(100vh - 50px - env(safe-area-inset-bottom));
+  }
+
+  .ig-inbox-header {
+    padding: 0.5rem 0.75rem;
+  }
+
+  .ig-inbox-row {
+    padding: 0.65rem 0.75rem;
+  }
+
+  .ig-thread-compose {
+    padding: 0.5rem 0.75rem;
+    padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
+  }
+
+  .ig-composer-input {
+    padding: 0.45rem 0.75rem;
+  }
+
+  .ig-send-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .ig-modal {
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    border-radius: 0;
+    top: 0;
+    left: 0;
+    transform: none;
+  }
+}

@@ -11,11 +11,22 @@ public record ConversationSummary(
         ConversationType type,
         String title,
         Instant updatedAt,
-        List<UUID> participantIds) {
+        List<UUID> participantIds,
+        LastMessagePreview lastMessage,
+        int unreadCount) {
 
     public static ConversationSummary from(
             com.socialhub.messaging.domain.Conversation c,
+            List<UUID> participantIds,
+            LastMessagePreview lastMessage,
+            int unreadCount) {
+        return new ConversationSummary(c.getId(), c.getType(), c.getTitle(), c.getUpdatedAt(), participantIds, lastMessage, unreadCount);
+    }
+
+    /** Convenience factory when no enrichment is available. */
+    public static ConversationSummary basic(
+            com.socialhub.messaging.domain.Conversation c,
             List<UUID> participantIds) {
-        return new ConversationSummary(c.getId(), c.getType(), c.getTitle(), c.getUpdatedAt(), participantIds);
+        return new ConversationSummary(c.getId(), c.getType(), c.getTitle(), c.getUpdatedAt(), participantIds, null, 0);
     }
 }

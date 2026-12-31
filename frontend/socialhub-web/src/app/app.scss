@@ -60,6 +60,7 @@
     font-weight: 400;
     text-decoration: none;
     transition: background-color 120ms var(--ease-standard);
+    position: relative;
 
     &:hover {
       background: #f2f2f2;
@@ -72,6 +73,35 @@
       app-icon {
         stroke-width: 2.4;
       }
+    }
+  }
+
+  .ig-nav-has-badge {
+    &::after {
+      content: attr(data-badge);
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      min-width: 14px;
+      height: 14px;
+      padding: 0 4px;
+      border-radius: 999px;
+      background: var(--ig-red);
+      color: #fff;
+      font-size: 0.625rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transform: scale(0.8);
+      transition: opacity 120ms var(--ease-standard), transform 120ms var(--ease-standard);
+    }
+
+    &[data-badge]:not([data-badge=""]):not([data-badge="0"])::after {
+      opacity: 1;
+      transform: scale(1);
     }
   }
 }
@@ -253,6 +283,20 @@
         display: none;
       }
     }
+
+    .ig-nav-has-badge {
+      padding: 0;
+      justify-content: center;
+
+      &::after {
+        top: 4px;
+        right: 4px;
+        min-width: 12px;
+        height: 12px;
+        padding: 0 3px;
+        font-size: 0.5625rem;
+      }
+    }
   }
 
   .ig-me {
@@ -306,9 +350,37 @@
       flex: 1;
       height: 49px;
       color: var(--ig-text);
+      position: relative;
 
       &.active app-icon {
         stroke-width: 2.5;
+      }
+
+      &.ig-nav-has-badge::after {
+        content: attr(data-badge);
+        position: absolute;
+        top: 4px;
+        right: 4px;
+        min-width: 12px;
+        height: 12px;
+        padding: 0 3px;
+        border-radius: 999px;
+        background: var(--ig-red);
+        color: #fff;
+        font-size: 0.5625rem;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        opacity: 0;
+        pointer-events: none;
+        transform: scale(0.8);
+        transition: opacity 120ms var(--ease-standard), transform 120ms var(--ease-standard);
+      }
+
+      &.ig-nav-has-badge[data-badge]:not([data-badge=""]):not([data-badge="0"])::after {
+        opacity: 1;
+        transform: scale(1);
       }
     }
   }

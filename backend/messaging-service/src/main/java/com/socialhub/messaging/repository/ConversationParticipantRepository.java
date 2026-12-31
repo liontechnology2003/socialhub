@@ -2,6 +2,7 @@ package com.socialhub.messaging.repository;
 
 import com.socialhub.messaging.domain.ConversationParticipant;
 import com.socialhub.messaging.domain.ConversationParticipantId;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -28,4 +29,27 @@ public interface ConversationParticipantRepository
             @Param("conversationId") UUID conversationId, @Param("userId") UUID userId);
 
     boolean existsByConversationIdAndUserId(UUID conversationId, UUID userId);
+
+    @Query(
+            value = """
+                SELECT p FROM ConversationParticipant p
+                WHERE p.conversationId = :conversationId AND p.userId != :userId
+                  AND (p.lastReadAt IS NULL OR p.lastReadAt < :after)
+                """)
+    long countUnreadMessages(
+            @Param("conversationId") UUID conversationId,
+            @Param("userId") UUID userId,
+            @Param("after") Instant after);
+
+    @Query(
+            value = """
+                SELECT COUNT(m) FROM Message m
+                WHERE m.conversationId = :conversationId
+                  AND m.senderId != :userId
+                  AND (m.createdAt > :lastReadAt OR :lastReadAt IS NULL)
+                """)
+    long countUnreadMessagesSince(
+            @Param("conversationId") UUID conversationId,
+            @Param("userId") UUID userId,
+            @Param("lastReadAt") Instant lastReadAt);
 }

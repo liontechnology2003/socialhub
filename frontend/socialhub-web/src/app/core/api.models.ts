@@ -269,6 +269,61 @@ export interface StoryViewResponse {
   viewCount: number;
 }
 
+// --- Messaging ---------------------------------------------------------------
+export type ConversationType = 'DIRECT' | 'GROUP';
+
+export interface LastMessagePreview {
+  id: string;
+  senderId: string;
+  content: string;
+  createdAt: string;
+}
+
+export interface ConversationSummary {
+  id: string;
+  type: ConversationType;
+  title: string | null;
+  updatedAt: string;
+  participantIds: string[];
+  lastMessage: LastMessagePreview | null;
+  unreadCount: number;
+}
+
+export interface ConversationResponse {
+  id: string;
+  type: ConversationType;
+  title: string | null;
+  createdAt: string;
+  updatedAt: string;
+  participantIds: string[];
+}
+
+export interface MessageItem {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  content: string;
+  messageType: string;
+  createdAt: string;
+  editedAt: string | null;
+}
+
+export interface MessagePageResponse {
+  messages: MessageItem[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+export interface CreateConversationRequest {
+  otherUserId: string;
+}
+
+export interface SendMessageRequest {
+  content: string;
+}
+
 export interface ApiErrorBody {
   timestamp?: string;
   status?: number;

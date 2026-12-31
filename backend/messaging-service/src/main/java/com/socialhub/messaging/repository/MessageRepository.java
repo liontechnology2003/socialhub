@@ -1,7 +1,9 @@
 package com.socialhub.messaging.repository;
 
 import com.socialhub.messaging.domain.Message;
+import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -19,4 +21,16 @@ public interface MessageRepository extends JpaRepository<Message, UUID> {
     List<Message> findByConversationIdAndCreatedAtAfter(UUID conversationId, java.time.Instant after);
 
     boolean existsByIdAndConversationId(UUID id, UUID conversationId);
+
+    @Query(
+            value = """
+                SELECT m FROM Message m
+                WHERE m.conversationId = :conversationId
+                ORDER BY m.createdAt DESC
+                """)
+    Optional<Message> findTopByConversationIdOrderByCreatedAtDesc(@Param("conversationId") UUID conversationId);
+
+    long countByConversationIdAndSenderIdNot(UUID conversationId, UUID senderId);
+
+    long countByConversationIdAndSenderIdNotAndCreatedAtAfter(UUID conversationId, UUID senderId, Instant after);
 }

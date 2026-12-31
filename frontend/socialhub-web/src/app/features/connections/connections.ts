@@ -7,6 +7,7 @@ import { Observable, finalize, forkJoin } from 'rxjs';
 import { apiErrorMessage } from '../../core/api-error';
 import { Connection, FollowRequest, FriendRequest, Friendship } from '../../core/api.models';
 import { SocialGraphService } from '../../core/social-graph.service';
+import { MessagingService } from '../../core/messaging.service';
 import { getAvatarTone } from '../../shared/avatar-utils';
 import { Icon, IconName } from '../../shared/icon';
 
@@ -53,6 +54,7 @@ export class ConnectionsPage {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly social = inject(SocialGraphService);
+  private readonly messaging = inject(MessagingService);
 
   protected readonly avatarTone = getAvatarTone;
 
@@ -248,6 +250,26 @@ export class ConnectionsPage {
         this.load();
       },
       error: (err) => this.error.set(apiErrorMessage(err, 'The action could not be completed.')),
+    });
+  }
+
+  protected startConversation(userId: string): void {
+    if (this.busy()) {
+      return;
+    }
+    this.busy.set(true);
+    this.error.set(null);
+    this.success.set(null);
+    this.messaging.createConversation({ otherUserId: userId }).subscribe({
+      next: (conv) => {
+        this.success.set('Conversation started.');
+        this.busy.set(false);
+        void this.router.navigate(['/messages', conv.id]);
+      },
+      error: (err) => {
+        this.error.set(apiErrorMessage(err, 'Could not start conversation.'));
+        this.busy.set(false);
+      },
     });
   }
 }

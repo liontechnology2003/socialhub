@@ -129,6 +129,18 @@
                 >
                   Block
                 </button>
+
+                @if (!blocked()) {
+                  <button
+                    type="button"
+                    class="btn btn-primary btn-sm"
+                    [disabled]="busy()"
+                    (click)="startConversation()"
+                  >
+                    <app-icon name="message" [size]="14" />
+                    <span>Message</span>
+                  </button>
+                }
               }
             } @else if (userId()) {
               <a class="btn btn-primary btn-sm" routerLink="/login" [queryParams]="{ returnUrl: '/users/' + userId() }">

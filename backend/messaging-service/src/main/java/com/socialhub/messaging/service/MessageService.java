@@ -1,9 +1,11 @@
 package com.socialhub.messaging.service;
 
+import com.socialhub.messaging.domain.Conversation;
 import com.socialhub.messaging.domain.ConversationParticipant;
 import com.socialhub.messaging.domain.Message;
 import com.socialhub.messaging.domain.MessageType;
 import com.socialhub.messaging.repository.ConversationParticipantRepository;
+import com.socialhub.messaging.repository.ConversationRepository;
 import com.socialhub.messaging.repository.MessageRepository;
 import com.socialhub.platform.common.security.CurrentUser;
 import java.time.Instant;
@@ -20,12 +22,15 @@ public class MessageService {
 
     private final MessageRepository messageRepository;
     private final ConversationParticipantRepository participantRepository;
+    private final ConversationRepository conversationRepository;
 
     public MessageService(
             MessageRepository messageRepository,
-            ConversationParticipantRepository participantRepository) {
+            ConversationParticipantRepository participantRepository,
+            ConversationRepository conversationRepository) {
         this.messageRepository = messageRepository;
         this.participantRepository = participantRepository;
+        this.conversationRepository = conversationRepository;
     }
 
     @Transactional
@@ -55,6 +60,11 @@ public class MessageService {
         // Mark the conversation as read for the sender
         participant.markRead();
         participantRepository.save(participant);
+
+        // Update conversation's updatedAt for inbox ordering
+        Conversation conversation = conversationRepository.findById(conversationId).orElseThrow();
+        conversation.touch();
+        conversationRepository.save(conversation);
 
         return message;
     }

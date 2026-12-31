@@ -74,6 +74,18 @@ export const routes: Routes = [
       import('./features/stories/story-create').then((module) => module.StoryCreatePage),
   },
   {
+    path: 'messages',
+    title: 'Messages · SocialHub',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/messages/messages').then((module) => module.MessagesPage),
+  },
+  {
+    path: 'messages/:conversationId',
+    title: 'Messages · SocialHub',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/messages/messages').then((module) => module.MessagesPage),
+  },
+  {
     path: '**',
     redirectTo: '',
   },

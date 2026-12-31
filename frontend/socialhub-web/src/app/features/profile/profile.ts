@@ -1,7 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Observable, catchError, forkJoin, of, switchMap } from 'rxjs';
 import { apiErrorMessage } from '../../core/api-error';
 import {
@@ -12,6 +12,7 @@ import {
   PublicProfile,
 } from '../../core/api.models';
 import { AuthService } from '../../core/auth.service';
+import { MessagingService } from '../../core/messaging.service';
 import { PostService } from '../../core/post.service';
 import { ProfileService } from '../../core/profile.service';
 import { SocialGraphService } from '../../core/social-graph.service';
@@ -41,9 +42,11 @@ export class ProfilePage {
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
   private readonly profileService = inject(ProfileService);
   private readonly postService = inject(PostService);
   private readonly social = inject(SocialGraphService);
+  private readonly messaging = inject(MessagingService);
 
   protected readonly initials = getInitials;
   protected readonly avatarTone = getAvatarTone;
@@ -221,6 +224,21 @@ export class ProfilePage {
         this.followPending.set(false);
         this.outgoingRequestId.set(null);
         this.finishAction('User blocked. Existing friendship and follow relationships were removed.');
+      },
+      error: (err) => this.failAction(err),
+    });
+  }
+
+  protected startConversation(): void {
+    const target = this.userId();
+    if (!target || this.busy()) {
+      return;
+    }
+    this.beginAction();
+    this.messaging.createConversation({ otherUserId: target }).subscribe({
+      next: (conv) => {
+        this.finishAction('Conversation started.');
+        void this.router.navigate(['/messages', conv.id]);
       },
       error: (err) => this.failAction(err),
     });
