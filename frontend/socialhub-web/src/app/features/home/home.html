@@ -1,283 +1,321 @@
 @if (auth.isAuthenticated()) {
   @let user = auth.currentUser();
-  <div class="stack home-dashboard">
-    <section class="card hero-card">
-      <div class="hero-identity">
-        @if (user) {
-          <div
-            class="hero-avatar"
-            aria-hidden="true"
-            [style.background]="avatarTone(user.id).bg"
-            [style.color]="avatarTone(user.id).fg"
-          >
-            {{ initials(summary()?.profile?.displayName || user.username) }}
-          </div>
-        }
-        <div class="hero-copy">
-          <div class="row">
-            <h1>Welcome back, {{ summary()?.profile?.displayName || user?.username }}</h1>
-            @if (summary()?.profile; as p) {
-              <span class="badge" [class.badge-primary]="p.accountVisibility === 'PUBLIC'">
-                <app-icon [name]="p.accountVisibility === 'PRIVATE' ? 'lock' : 'globe'" [size]="12" />
-                {{ p.accountVisibility === 'PRIVATE' ? 'Private' : 'Public' }}
+  <div class="ig-home">
+    <section class="ig-feed-col" aria-label="Home feed">
+      <div class="ig-stories" aria-label="Stories">
+        <a class="ig-story" routerLink="/stories/new">
+          <span class="ig-story-ring ig-story-add">
+            @if (user) {
+              <span
+                class="ig-story-avatar"
+                [style.background]="avatarTone(user.id).bg"
+                [style.color]="avatarTone(user.id).fg"
+              >
+                {{ initials(user.username) }}
               </span>
             }
-          </div>
-          <p class="muted">
-            Your SocialHub space is ready. Check incoming requests, customize your profile, or fine-tune who can reach you.
-          </p>
-        </div>
-      </div>
-
-      <div class="row hero-actions">
-        <a class="btn btn-primary" routerLink="/posts/new">
-          <app-icon name="plus" [size]="16" />
-          <span>New post</span>
+            <span class="ig-story-plus" aria-hidden="true">
+              <app-icon name="plus" [size]="11" />
+            </span>
+          </span>
+          <span class="ig-story-name">Your story</span>
         </a>
-        <a class="btn btn-secondary" routerLink="/stories/new">
-          <app-icon name="image" [size]="16" />
-          <span>Add story</span>
-        </a>
-        <a class="btn btn-secondary" routerLink="/profile">
-          <app-icon name="user" [size]="16" />
-          <span>View my profile</span>
-        </a>
-        <a class="btn btn-secondary" routerLink="/profile/edit">
-          <app-icon name="edit" [size]="16" />
-          <span>Edit profile</span>
-        </a>
-        <a class="btn btn-secondary" routerLink="/profile/privacy">
-          <app-icon name="shield" [size]="16" />
-          <span>Privacy settings</span>
-        </a>
-      </div>
-    </section>
 
-    <section class="stats-grid" aria-label="Account overview">
-      <a class="card stat-card" routerLink="/connections" [queryParams]="{ tab: 'friends' }">
-        <div class="stat-icon stat-icon-indigo">
-          <app-icon name="user-check" [size]="19" />
-        </div>
-        <div class="stat-body">
-          <span class="stat-label">Friends</span>
-          @if (loadingSummary()) {
-            <span class="skeleton stat-skeleton" aria-hidden="true"></span>
-          } @else {
-            <strong class="stat-value">{{ summary()?.friendsCount ?? 0 }}</strong>
-          }
-        </div>
-        <app-icon name="arrow-right" [size]="16" class="stat-arrow" />
-      </a>
-
-      <a class="card stat-card" routerLink="/connections" [queryParams]="{ tab: 'followers' }">
-        <div class="stat-icon stat-icon-sky">
-          <app-icon name="users" [size]="19" />
-        </div>
-        <div class="stat-body">
-          <span class="stat-label">Followers</span>
-          @if (loadingSummary()) {
-            <span class="skeleton stat-skeleton" aria-hidden="true"></span>
-          } @else {
-            <strong class="stat-value">{{ summary()?.followersCount ?? 0 }}</strong>
-          }
-        </div>
-        <app-icon name="arrow-right" [size]="16" class="stat-arrow" />
-      </a>
-
-      <a class="card stat-card" routerLink="/connections" [queryParams]="{ tab: 'requests' }">
-        <div class="stat-icon stat-icon-amber">
-          <app-icon name="clock" [size]="19" />
-        </div>
-        <div class="stat-body">
-          <span class="stat-label">Pending requests</span>
-          @if (loadingSummary()) {
-            <span class="skeleton stat-skeleton" aria-hidden="true"></span>
-          } @else {
-            <strong class="stat-value">{{ summary()?.pendingCount ?? 0 }}</strong>
-          }
-        </div>
-        <app-icon name="arrow-right" [size]="16" class="stat-arrow" />
-      </a>
-    </section>
-
-    <section class="card stack stories-card" aria-label="Active stories">
-      <div class="row-between">
-        <h2>Stories</h2>
-        <a class="btn btn-secondary btn-sm" routerLink="/stories/new">
-          <app-icon name="plus" [size]="14" />
-          <span>Publish story</span>
-        </a>
-      </div>
-
-      @if (stories().length === 0) {
-        <p class="muted">No active stories from your circle right now.</p>
-      } @else {
-        <div class="story-strip">
-          @for (story of stories(); track story.id) {
-            <button
-              type="button"
-              class="story-chip"
-              [class.unviewed]="!story.viewedByViewer"
-              (click)="openStory(story)"
-            >
+        @for (story of stories(); track story.id) {
+          <button type="button" class="ig-story" (click)="openStory(story)">
+            <span class="ig-story-ring" [class.seen]="story.viewedByViewer">
               <span
-                class="story-avatar"
+                class="ig-story-avatar"
                 [style.background]="avatarTone(story.ownerId).bg"
                 [style.color]="avatarTone(story.ownerId).fg"
               >
                 {{ initials(story.ownerDisplayName) }}
               </span>
-              <span class="story-name">{{ story.ownerDisplayName }}</span>
-            </button>
-          }
-        </div>
+            </span>
+            <span class="ig-story-name">{{ story.ownerDisplayName }}</span>
+          </button>
+        }
+      </div>
+
+      @if (stories().length === 0) {
+        <p class="ig-feed-hint muted">No active stories from your circle right now.</p>
       }
 
-      @if (activeStory(); as s) {
-        <div class="story-viewer stack-sm">
-          <div class="row-between">
-            <div>
-              <strong>{{ s.ownerDisplayName }}</strong>
-              <span class="muted"> · expires {{ s.expiresAt | date: 'short' }}</span>
+      <div class="ig-feed">
+        @if (loadingFeed() && feedPosts().length === 0) {
+          <article class="ig-post">
+            <div class="ig-post-head">
+              <span class="skeleton ig-avatar-skeleton"></span>
+              <div class="stack-sm" style="flex: 1">
+                <span class="skeleton skeleton-line-sm"></span>
+                <span class="skeleton skeleton-line-sm" style="width: 25%"></span>
+              </div>
             </div>
-            <div class="row">
-              @if (s.viewerIsOwner) {
-                <span class="badge">{{ s.viewCount }} views</span>
-                <button type="button" class="btn btn-danger btn-sm" (click)="deleteStory(s.id)">
-                  Delete
-                </button>
+            <div class="skeleton ig-media-skeleton"></div>
+          </article>
+        } @else if (feedPosts().length === 0) {
+          <section class="ig-empty-feed">
+            <div class="empty-state-box">
+              <span class="empty-icon"><app-icon name="image" [size]="28" /></span>
+              <h3>Share your first moment</h3>
+              <p>When you follow people or make friends, their posts will show up here.</p>
+              <a class="btn btn-primary" routerLink="/posts/new">
+                <app-icon name="plus" [size]="16" />
+                <span>Create post</span>
+              </a>
+            </div>
+          </section>
+        } @else {
+          @for (post of feedPosts(); track post.id) {
+            <article class="ig-post">
+              <header class="ig-post-head">
+                <a class="ig-post-author" [routerLink]="['/users', post.authorId]">
+                  <span
+                    class="ig-avatar"
+                    aria-hidden="true"
+                    [style.background]="avatarTone(post.authorId).bg"
+                    [style.color]="avatarTone(post.authorId).fg"
+                  >
+                    {{ initials(post.author.displayName) }}
+                  </span>
+                  <span class="ig-post-author-text">
+                    <strong>{{ post.author.displayName }}</strong>
+                    <small>{{ post.createdAt | date: 'short' }} · {{ post.audience }}</small>
+                  </span>
+                </a>
+                <a class="ig-icon-btn" [routerLink]="['/posts', post.id]" aria-label="Open post">
+                  <app-icon name="more" [size]="20" />
+                </a>
+              </header>
+
+              @if (post.media.length > 0 && post.media[0].url) {
+                <a class="ig-post-media" [routerLink]="['/posts', post.id]">
+                  <img [src]="post.media[0].url" alt="Post attachment" />
+                </a>
+              } @else if (post.body) {
+                <a class="ig-post-textmedia" [routerLink]="['/posts', post.id]">
+                  <p>{{ post.body }}</p>
+                </a>
               }
-              <button type="button" class="btn btn-secondary btn-sm" (click)="closeStory()">
-                Close
+
+              <div class="ig-post-actions">
+                <button
+                  type="button"
+                  class="ig-icon-btn"
+                  [class.liked]="post.viewerReaction !== null"
+                  [disabled]="liking()[post.id]"
+                  [attr.aria-label]="post.viewerReaction !== null ? 'Unlike post' : 'Like post'"
+                  (click)="toggleLike(post, $event)"
+                >
+                  <app-icon name="heart" [size]="24" />
+                </button>
+                <a class="ig-icon-btn" [routerLink]="['/posts', post.id]" aria-label="Comments">
+                  <app-icon name="comment" [size]="24" />
+                </a>
+                <a class="ig-icon-btn" [routerLink]="['/posts', post.id]" aria-label="Share post">
+                  <app-icon name="send" [size]="23" />
+                </a>
+                <span class="ig-spacer"></span>
+                <span class="ig-icon-btn ig-bookmark" aria-hidden="true">
+                  <app-icon name="bookmark" [size]="24" />
+                </span>
+              </div>
+
+              <div class="ig-post-meta">
+                <strong class="ig-likes">{{ post.reactionCount }} likes</strong>
+                @if (post.media.length > 0 && post.body) {
+                  <p class="ig-caption">
+                    <a [routerLink]="['/users', post.authorId]">{{ post.author.displayName }}</a>
+                    {{ post.body }}
+                  </p>
+                }
+                @if (post.commentCount > 0) {
+                  <a class="ig-view-comments" [routerLink]="['/posts', post.id]">
+                    View all {{ post.commentCount }} comments
+                  </a>
+                }
+                <p class="ig-post-time">{{ post.createdAt | date: 'mediumDate' }}</p>
+              </div>
+            </article>
+          }
+
+          @if (feedHasMore()) {
+            <div class="ig-load-more">
+              <button type="button" class="btn btn-secondary btn-sm" [disabled]="loadingFeed()" (click)="loadMoreFeed()">
+                {{ loadingFeed() ? 'Loading…' : 'Load more' }}
               </button>
             </div>
-          </div>
-          @if (s.mediaUrl) {
-            <img [src]="s.mediaUrl" [alt]="s.caption || 'Story image'" class="story-image" />
           }
-          @if (s.caption) {
-            <p class="story-caption">{{ s.caption }}</p>
-          }
-        </div>
-      }
-    </section>
-
-    <section class="card stack feed-card" aria-label="Home feed">
-      <div class="row-between">
-        <h2>Home feed</h2>
-        <a class="btn btn-secondary btn-sm" routerLink="/posts/new">
-          <app-icon name="plus" [size]="14" />
-          <span>New post</span>
-        </a>
-      </div>
-
-      @if (loadingFeed() && feedPosts().length === 0) {
-        <div class="skeleton skeleton-line"></div>
-      } @else if (feedPosts().length === 0) {
-        <p class="muted">Your feed is empty. Connect with friends or publish a post to get started.</p>
-      } @else {
-        <div class="stack-sm">
-          @for (post of feedPosts(); track post.id) {
-            <a class="feed-post-card" [routerLink]="['/posts', post.id]">
-              <div class="row-between">
-                <strong>{{ post.author.displayName }}</strong>
-                <span class="muted">{{ post.createdAt | date: 'medium' }} · {{ post.audience }}</span>
-              </div>
-              @if (post.body) {
-                <p class="feed-post-body">{{ post.body }}</p>
-              }
-              @if (post.media.length > 0 && post.media[0].url) {
-                <img [src]="post.media[0].url" alt="Post attachment" class="feed-post-image" />
-              }
-              <div class="feed-post-stats">
-                <span>{{ post.reactionCount }} reactions</span>
-                <span>·</span>
-                <span>{{ post.commentCount }} comments</span>
-                <span>·</span>
-                <span>{{ post.shareCount }} shares</span>
-              </div>
-            </a>
-          }
-        </div>
-        @if (feedHasMore()) {
-          <div>
-            <button type="button" class="btn btn-secondary btn-sm" [disabled]="loadingFeed()" (click)="loadMoreFeed()">
-              {{ loadingFeed() ? 'Loading…' : 'Load more' }}
-            </button>
-          </div>
         }
-      }
+      </div>
     </section>
 
-    <section class="card lookup-card">
-      <div class="lookup-copy">
-        <h2>Visit a member profile</h2>
-        <p class="muted">Have a user ID? Jump directly to their profile to follow, add as a friend, or view details.</p>
+    <aside class="ig-rail" aria-label="Account and suggestions">
+      @if (user && summary()?.profile; as p) {
+        <div class="ig-rail-me">
+          <span
+            class="ig-rail-avatar"
+            aria-hidden="true"
+            [style.background]="avatarTone(p.userId).bg"
+            [style.color]="avatarTone(p.userId).fg"
+          >
+            {{ initials(p.displayName || user.username) }}
+          </span>
+          <div class="ig-rail-me-text">
+            <strong>{{ p.displayName || user.username }}</strong>
+            <small>&#64;{{ user?.username }}</small>
+          </div>
+          <a class="btn-link" routerLink="/profile/edit">Switch</a>
+        </div>
+      } @else if (user) {
+        <div class="ig-rail-me">
+          <span
+            class="ig-rail-avatar"
+            aria-hidden="true"
+            [style.background]="avatarTone(user.id).bg"
+            [style.color]="avatarTone(user.id).fg"
+          >
+            {{ initials(user.username) }}
+          </span>
+          <div class="ig-rail-me-text">
+            <strong>{{ user.username }}</strong>
+            <small>&#64;{{ user.username }}</small>
+          </div>
+          <a class="btn-link" routerLink="/profile/edit">Edit</a>
+        </div>
+      }
+
+      <div class="ig-rail-section">
+        <h2>Your circle</h2>
+        <div class="ig-rail-stats">
+          <a routerLink="/connections" [queryParams]="{ tab: 'friends' }">
+            <strong>{{ loadingSummary() ? '…' : (summary()?.friendsCount ?? 0) }}</strong>
+            <span>Friends</span>
+          </a>
+          <a routerLink="/connections" [queryParams]="{ tab: 'followers' }">
+            <strong>{{ loadingSummary() ? '…' : (summary()?.followersCount ?? 0) }}</strong>
+            <span>Followers</span>
+          </a>
+          <a routerLink="/connections" [queryParams]="{ tab: 'requests' }">
+            <strong>{{ loadingSummary() ? '…' : (summary()?.pendingCount ?? 0) }}</strong>
+            <span>Requests</span>
+          </a>
+        </div>
+        <div class="ig-rail-links">
+          <a routerLink="/connections" [queryParams]="{ tab: 'friends' }">Find friends</a>
+          <a routerLink="/connections" [queryParams]="{ tab: 'requests' }">Friend requests</a>
+          <a routerLink="/profile/privacy">Privacy settings</a>
+        </div>
       </div>
-      <form class="lookup-form" [formGroup]="lookupForm" (ngSubmit)="openUserProfile()">
-        <div class="form-field lookup-input">
-          <label class="sr-only" for="home-user-lookup">User ID</label>
+
+      <div class="ig-rail-section">
+        <h2>Find people</h2>
+        <form class="ig-rail-lookup" [formGroup]="lookupForm" (ngSubmit)="openUserProfile()">
+          <label class="sr-only" for="home-user-lookup">User ID or username</label>
           <input
             id="home-user-lookup"
             formControlName="userId"
-            placeholder="Paste a user ID (e.g. UUID)…"
+            placeholder="Paste a user ID or username…"
             autocomplete="off"
           />
-        </div>
-        <button type="submit" class="btn btn-secondary">
-          <app-icon name="search" [size]="16" />
-          <span>Open profile</span>
-        </button>
-      </form>
-    </section>
-  </div>
-} @else {
-  <div class="stack home-guest">
-    <section class="card guest-hero">
-      <span class="badge badge-primary">
-        <app-icon name="sparkles" [size]="13" />
-        <span>Private-by-design social network</span>
-      </span>
-      <h1>Connect on your terms with SocialHub</h1>
-      <p class="muted guest-subtitle">
-        Build genuine connections with friends and followers while keeping full control over who can view your profile and message you.
+          <button type="submit" class="btn btn-primary btn-sm">Open</button>
+        </form>
+        <p class="ig-rail-note">
+          Visit <a routerLink="/profile">your profile</a> or <a routerLink="/posts/new">create a post</a>.
+        </p>
+      </div>
+
+      <p class="ig-rail-footer">
+        About · Help · Press · API · Jobs · Privacy · Terms<br />
+        © 2026 SocialHub
       </p>
-      <div class="row">
-        <a class="btn btn-primary" routerLink="/register">
-          <app-icon name="user-plus" [size]="16" />
-          <span>Create account</span>
-        </a>
-        <a class="btn btn-secondary" routerLink="/login">
-          <app-icon name="log-in" [size]="16" />
-          <span>Sign in</span>
-        </a>
+    </aside>
+  </div>
+
+  @if (activeStory(); as s) {
+    <div class="ig-story-modal" role="dialog" aria-modal="true" aria-label="Story viewer">
+      <div class="ig-story-viewer">
+        <div class="ig-story-progress" aria-hidden="true">
+          <span class="done"></span>
+          <span></span>
+          <span></span>
+        </div>
+        <header class="ig-story-viewer-head">
+          <span
+            class="ig-story-viewer-avatar"
+            [style.background]="avatarTone(s.ownerId).bg"
+            [style.color]="avatarTone(s.ownerId).fg"
+          >
+            {{ initials(s.ownerDisplayName) }}
+          </span>
+          <div class="ig-story-viewer-meta">
+            <strong>{{ s.ownerDisplayName }}</strong>
+            <small>{{ s.createdAt | date: 'shortTime' }} · expires {{ s.expiresAt | date: 'short' }}</small>
+          </div>
+          @if (s.viewerIsOwner) {
+            <span class="ig-story-views">{{ s.viewCount }} views</span>
+            <button type="button" class="ig-story-delete" (click)="deleteStory(s.id)">Delete</button>
+          }
+          <button type="button" class="ig-story-close" aria-label="Close story" (click)="closeStory()">
+            <app-icon name="x" [size]="22" />
+          </button>
+        </header>
+        @if (s.mediaUrl) {
+          <img [src]="s.mediaUrl" [alt]="s.caption || 'Story image'" class="ig-story-viewer-image" />
+        }
+        @if (s.caption) {
+          <p class="ig-story-caption">{{ s.caption }}</p>
+        }
+      </div>
+    </div>
+  }
+} @else {
+  <div class="ig-landing">
+    <section class="ig-landing-visual" aria-hidden="true">
+      <div class="ig-phone">
+        <div class="ig-phone-bar"></div>
+        <div class="ig-phone-stories">
+          <span></span><span></span><span></span><span></span>
+        </div>
+        <div class="ig-phone-post">
+          <div class="ig-phone-head"><span class="dot"></span><span class="bar"></span></div>
+          <div class="ig-phone-image"></div>
+          <div class="ig-phone-lines"><span></span><span></span></div>
+        </div>
+        <div class="ig-phone-post">
+          <div class="ig-phone-head"><span class="dot"></span><span class="bar"></span></div>
+          <div class="ig-phone-image alt"></div>
+        </div>
+        <div class="ig-phone-nav">
+          <span></span><span></span><span></span><span></span><span></span>
+        </div>
       </div>
     </section>
 
-    <section class="pillars-grid" aria-label="Key features">
-      <article class="card pillar-card">
-        <div class="pillar-icon">
+    <section class="ig-landing-panel">
+      <div class="ig-landing-card">
+        <span class="ig-logo ig-landing-logo">SocialHub</span>
+        <p class="ig-landing-tagline">
+          Share photos and moments, follow the people you love, and keep control over who sees what.
+        </p>
+        <a class="btn btn-primary btn-full" routerLink="/register">Create account</a>
+        <a class="btn btn-secondary btn-full" routerLink="/login">Log in</a>
+      </div>
+
+      <div class="ig-landing-features">
+        <div>
           <app-icon name="users" [size]="20" />
+          <span>Friends &amp; followers</span>
         </div>
-        <h2>Friends & followers</h2>
-        <p class="muted">Approve friend requests, manage follow requests on private accounts, and curate your circle.</p>
-      </article>
-
-      <article class="card pillar-card">
-        <div class="pillar-icon">
+        <div>
           <app-icon name="shield" [size]="20" />
+          <span>Granular privacy</span>
         </div>
-        <h2>Granular privacy</h2>
-        <p class="muted">Switch between public and private visibility, limit incoming messages, and toggle activity status.</p>
-      </article>
-
-      <article class="card pillar-card">
-        <div class="pillar-icon">
-          <app-icon name="user" [size]="20" />
+        <div>
+          <app-icon name="image" [size]="20" />
+          <span>Posts &amp; stories</span>
         </div>
-        <h2>Clean profiles</h2>
-        <p class="muted">Share your display name and bio with clear boundaries for visitors and approved followers.</p>
-      </article>
+      </div>
     </section>
   </div>
 }

@@ -1,8 +1,13 @@
 @if (loading()) {
-  <div class="page-narrow card stack">
-    <div class="skeleton skeleton-line-lg"></div>
-    <div class="skeleton skeleton-line"></div>
-    <div class="skeleton skeleton-line" style="width: 65%"></div>
+  <div class="ig-post-page">
+    <article class="ig-post-detail">
+      <div class="skeleton ig-detail-media-skeleton"></div>
+      <div class="ig-detail-panel stack">
+        <div class="skeleton skeleton-line-sm"></div>
+        <div class="skeleton skeleton-line"></div>
+        <div class="skeleton skeleton-line" style="width: 70%"></div>
+      </div>
+    </article>
   </div>
 } @else if (error(); as message) {
   <div class="page-narrow card stack">
@@ -18,297 +23,306 @@
     </div>
   </div>
 } @else if (post(); as p) {
-  <div class="page-narrow stack">
-    <article class="card stack">
-      <header class="post-header">
-        <a class="post-author" [routerLink]="['/users', p.authorId]">
-          <span
-            class="author-avatar"
-            aria-hidden="true"
-            [style.background]="avatarTone(p.authorId).bg"
-            [style.color]="avatarTone(p.authorId).fg"
-          >
-            {{ initials(p.author.displayName) }}
-          </span>
-          <div>
-            <strong>{{ p.author.displayName }}</strong>
-            <div class="post-meta">
-              <span>{{ p.createdAt | date: 'medium' }}</span>
-              <span aria-hidden="true">·</span>
-              <span class="badge">{{ audienceLabel(p.audience) }}</span>
+  <div class="ig-post-page">
+    <article class="ig-post-detail">
+      <div class="ig-detail-media">
+        @if (p.media.length > 0) {
+          <div class="media-gallery" [class.single]="p.media.length === 1">
+            @for (item of p.media; track item.id) {
+              @if (item.url) {
+                <img [src]="item.url" alt="Post image" class="post-image" />
+              }
+            }
+          </div>
+        } @else {
+          <div class="ig-detail-textmedia">
+            <p>{{ p.body || 'No caption' }}</p>
+          </div>
+        }
+      </div>
+
+      <div class="ig-detail-panel">
+        <header class="ig-detail-head">
+          <a class="post-author" [routerLink]="['/users', p.authorId]">
+            <span
+              class="author-avatar"
+              aria-hidden="true"
+              [style.background]="avatarTone(p.authorId).bg"
+              [style.color]="avatarTone(p.authorId).fg"
+            >
+              {{ initials(p.author.displayName) }}
+            </span>
+            <span class="author-text">
+              <strong>{{ p.author.displayName }}</strong>
+              <small>{{ p.createdAt | date: 'short' }} · {{ audienceLabel(p.audience) }}</small>
+            </span>
+          </a>
+
+          <div class="head-actions">
+            @if (p.viewerIsAuthor) {
+              <button type="button" class="ig-icon-btn" title="Edit" aria-label="Edit post" (click)="startEditPost()">
+                <app-icon name="edit" [size]="19" />
+              </button>
+              <button
+                type="button"
+                class="ig-icon-btn"
+                title="Delete"
+                aria-label="Delete post"
+                (click)="confirmDelete.set(!confirmDelete())"
+              >
+                <app-icon name="trash" [size]="19" />
+              </button>
+            } @else {
+              <button
+                type="button"
+                class="ig-icon-btn"
+                title="Report"
+                aria-label="Report post"
+                (click)="openReport('POST', p.id)"
+              >
+                <app-icon name="flag" [size]="19" />
+              </button>
+            }
+          </div>
+        </header>
+
+        @if (confirmDelete()) {
+          <div class="alert alert-error confirm-bar">
+            <span class="alert-content">Delete this post permanently?</span>
+            <div class="row">
+              <button type="button" class="btn btn-danger-solid btn-sm" [disabled]="busy()" (click)="deletePost()">
+                Delete post
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" (click)="confirmDelete.set(false)">
+                Cancel
+              </button>
             </div>
           </div>
-        </a>
+        }
 
-        <div class="row">
-          @if (p.viewerIsAuthor) {
-            <button type="button" class="btn btn-secondary btn-sm" (click)="startEditPost()">
-              <app-icon name="edit" [size]="14" />
-              <span>Edit</span>
-            </button>
-            <button
-              type="button"
-              class="btn btn-danger btn-sm"
-              (click)="confirmDelete.set(!confirmDelete())"
-            >
-              <app-icon name="trash" [size]="14" />
-              <span>Delete</span>
-            </button>
-          } @else {
-            <button
-              type="button"
-              class="btn btn-secondary btn-sm"
-              (click)="openReport('POST', p.id)"
-            >
-              <app-icon name="flag" [size]="14" />
-              <span>Report</span>
-            </button>
+        @if (feedback(); as message) {
+          <div class="alert alert-success" role="status">
+            <app-icon name="check-circle" [size]="18" />
+            <span class="alert-content">{{ message }}</span>
+          </div>
+        }
+        @if (actionError(); as message) {
+          <div class="alert alert-error" role="alert">
+            <app-icon name="alert-circle" [size]="18" />
+            <span class="alert-content">{{ message }}</span>
+          </div>
+        }
+
+        <div class="ig-detail-scroll">
+          @if (editingPost()) {
+            <form class="stack-sm edit-box" [formGroup]="editPostForm" (ngSubmit)="savePostEdit()">
+              <div class="form-field">
+                <label for="edit-post-body">Post text</label>
+                <textarea id="edit-post-body" rows="4" maxlength="2000" formControlName="body"></textarea>
+              </div>
+              <div class="row-between">
+                <select formControlName="audience" aria-label="Audience" class="edit-select">
+                  <option value="PUBLIC">Public</option>
+                  <option value="FRIENDS">Friends</option>
+                  <option value="FOLLOWERS">Followers</option>
+                  <option value="ONLY_ME">Only me</option>
+                </select>
+                <label class="row">
+                  <input type="checkbox" formControlName="commentsEnabled" />
+                  <span>Allow comments</span>
+                </label>
+              </div>
+              <div class="row-end">
+                <button type="button" class="btn btn-secondary btn-sm" (click)="editingPost.set(false)">
+                  Cancel
+                </button>
+                <button type="submit" class="btn btn-primary btn-sm" [disabled]="busy()">
+                  Save changes
+                </button>
+              </div>
+            </form>
+          } @else if (p.body) {
+            <p class="ig-detail-caption">
+              <a [routerLink]="['/users', p.authorId]">{{ p.author.displayName }}</a>
+              {{ p.body }}
+            </p>
+            <p class="muted detail-timestamp">{{ p.createdAt | date: 'medium' }}</p>
           }
-        </div>
-      </header>
 
-      @if (confirmDelete()) {
-        <div class="alert alert-error confirm-bar">
-          <span class="alert-content">Delete this post permanently?</span>
-          <div class="row">
-            <button type="button" class="btn btn-danger-solid btn-sm" [disabled]="busy()" (click)="deletePost()">
-              Delete post
-            </button>
-            <button type="button" class="btn btn-secondary btn-sm" (click)="confirmDelete.set(false)">
-              Cancel
-            </button>
-          </div>
-        </div>
-      }
+          <div class="comment-section">
+            <h2 class="comments-heading">Comments ({{ p.commentCount }})</h2>
 
-      @if (feedback(); as message) {
-        <div class="alert alert-success" role="status">
-          <app-icon name="check-circle" [size]="18" />
-          <span class="alert-content">{{ message }}</span>
-        </div>
-      }
-      @if (actionError(); as message) {
-        <div class="alert alert-error" role="alert">
-          <app-icon name="alert-circle" [size]="18" />
-          <span class="alert-content">{{ message }}</span>
-        </div>
-      }
+            @if (p.comments.length === 0) {
+              <p class="muted">No comments yet.</p>
+            } @else {
+              <ul class="comment-list">
+                @for (comment of p.comments; track comment.id) {
+                  <li class="comment-item">
+                    <a class="comment-author" [routerLink]="['/users', comment.authorId]">
+                      Member {{ comment.authorId.slice(0, 8) }}
+                    </a>
+                    @if (editingCommentId() === comment.id) {
+                      <form
+                        class="stack-sm comment-edit"
+                        [formGroup]="editCommentForm"
+                        (ngSubmit)="saveCommentEdit(comment.id)"
+                      >
+                        <input formControlName="body" maxlength="1000" />
+                        <div class="row-end">
+                          <button
+                            type="button"
+                            class="btn btn-secondary btn-sm"
+                            (click)="editingCommentId.set(null)"
+                          >
+                            Cancel
+                          </button>
+                          <button type="submit" class="btn btn-primary btn-sm" [disabled]="busy()">
+                            Save
+                          </button>
+                        </div>
+                      </form>
+                    } @else {
+                      <p class="comment-body">{{ comment.body }}</p>
+                    }
 
-      @if (editingPost()) {
-        <form class="stack-sm edit-box" [formGroup]="editPostForm" (ngSubmit)="savePostEdit()">
-          <div class="form-field">
-            <label for="edit-post-body">Post text</label>
-            <textarea id="edit-post-body" rows="4" maxlength="2000" formControlName="body"></textarea>
-          </div>
-          <div class="row-between">
-            <select formControlName="audience" aria-label="Audience">
-              <option value="PUBLIC">Public</option>
-              <option value="FRIENDS">Friends</option>
-              <option value="FOLLOWERS">Followers</option>
-              <option value="ONLY_ME">Only me</option>
-            </select>
-            <label class="row">
-              <input type="checkbox" formControlName="commentsEnabled" />
-              <span>Allow comments</span>
-            </label>
-          </div>
-          <div class="row-end">
-            <button type="button" class="btn btn-secondary btn-sm" (click)="editingPost.set(false)">
-              Cancel
-            </button>
-            <button type="submit" class="btn btn-primary btn-sm" [disabled]="busy()">
-              Save changes
-            </button>
-          </div>
-        </form>
-      } @else if (p.body) {
-        <p class="post-body">{{ p.body }}</p>
-      }
-
-      @if (p.media.length > 0) {
-        <div class="media-gallery" [class.single]="p.media.length === 1">
-          @for (item of p.media; track item.id) {
-            @if (item.url) {
-              <img [src]="item.url" alt="Post image" class="post-image" />
+                    <div class="comment-meta">
+                      <span class="muted comment-time">
+                        {{ comment.createdAt | date: 'short' }}
+                        @if (comment.edited) {
+                          · edited
+                        }
+                      </span>
+                      <div class="row comment-actions">
+                        @if (comment.viewerIsAuthor) {
+                          <button type="button" class="link-btn" (click)="startEditComment(comment)">
+                            Edit
+                          </button>
+                          <button type="button" class="link-btn danger" (click)="deleteComment(comment.id)">
+                            Delete
+                          </button>
+                        } @else {
+                          <button type="button" class="link-btn" (click)="openReport('COMMENT', comment.id)">
+                            Report
+                          </button>
+                        }
+                      </div>
+                    </div>
+                  </li>
+                }
+              </ul>
             }
+          </div>
+
+          @if (showShare()) {
+            <form class="stack-sm inline-panel" [formGroup]="shareForm" (ngSubmit)="submitShare()">
+              <div class="form-field">
+                <label for="share-message">Add an optional note</label>
+                <input
+                  id="share-message"
+                  formControlName="message"
+                  maxlength="500"
+                  placeholder="Say something about this post…"
+                />
+              </div>
+              <div class="row-end">
+                <button type="button" class="btn btn-secondary btn-sm" (click)="showShare.set(false)">
+                  Cancel
+                </button>
+                <button type="submit" class="btn btn-primary btn-sm" [disabled]="busy()">
+                  Share post
+                </button>
+              </div>
+            </form>
+          }
+
+          @if (reportTarget(); as target) {
+            <form class="stack-sm inline-panel" [formGroup]="reportForm" (ngSubmit)="submitReport()">
+              <div class="form-field">
+                <label for="report-reason">Report reason ({{ target.type.toLowerCase() }})</label>
+                <textarea
+                  id="report-reason"
+                  rows="2"
+                  maxlength="500"
+                  formControlName="reason"
+                  placeholder="Explain why this should be reviewed (at least 5 characters)…"
+                ></textarea>
+              </div>
+              <div class="row-end">
+                <button type="button" class="btn btn-secondary btn-sm" (click)="reportTarget.set(null)">
+                  Cancel
+                </button>
+                <button type="submit" class="btn btn-danger-solid btn-sm" [disabled]="busy()">
+                  Submit report
+                </button>
+              </div>
+            </form>
           }
         </div>
-      }
 
-      <div class="post-stats">
-        <span>{{ p.reactionCount }} reactions</span>
-        <span>·</span>
-        <span>{{ p.commentCount }} comments</span>
-        <span>·</span>
-        <span>{{ p.shareCount }} shares</span>
-      </div>
-
-      <div class="reaction-bar">
-        @for (option of reactionOptions; track option.type) {
+        <div class="ig-detail-actions">
           <button
             type="button"
-            class="reaction-pill"
-            [class.active]="p.viewerReaction === option.type"
+            class="ig-icon-btn like-btn"
+            [class.liked]="p.viewerReaction === 'LIKE'"
             [disabled]="busy()"
-            (click)="toggleReaction(option.type)"
+            aria-label="Like"
+            (click)="toggleReaction('LIKE')"
           >
-            <span>{{ option.label }}</span>
-            @if (p.reactionCounts[option.type]; as count) {
-              <span class="reaction-count">{{ count }}</span>
-            }
+            <app-icon name="heart" [size]="24" />
           </button>
-        }
-        <button
-          type="button"
-          class="btn btn-secondary btn-sm share-btn"
-          (click)="showShare.set(!showShare())"
-        >
-          <app-icon name="share" [size]="14" />
-          <span>Share</span>
-        </button>
-      </div>
+          <span class="ig-icon-btn" aria-hidden="true">
+            <app-icon name="comment" [size]="24" />
+          </span>
+          <button type="button" class="ig-icon-btn" aria-label="Share post" (click)="showShare.set(!showShare())">
+            <app-icon name="send" [size]="23" />
+          </button>
+          <span class="ig-spacer"></span>
+          <span class="ig-icon-btn ig-bookmark" aria-hidden="true">
+            <app-icon name="bookmark" [size]="24" />
+          </span>
+        </div>
 
-      @if (showShare()) {
-        <form class="stack-sm inline-panel" [formGroup]="shareForm" (ngSubmit)="submitShare()">
-          <div class="form-field">
-            <label for="share-message">Add an optional note</label>
-            <input
-              id="share-message"
-              formControlName="message"
-              maxlength="500"
-              placeholder="Say something about this post…"
-            />
-          </div>
-          <div class="row-end">
-            <button type="button" class="btn btn-secondary btn-sm" (click)="showShare.set(false)">
-              Cancel
-            </button>
-            <button type="submit" class="btn btn-primary btn-sm" [disabled]="busy()">
-              Share post
-            </button>
-          </div>
-        </form>
-      }
+        <div class="ig-detail-stats">
+          <strong>{{ p.reactionCount }} likes</strong>
+          <span>·</span>
+          <span>{{ p.commentCount }} comments</span>
+          <span>·</span>
+          <span>{{ p.shareCount }} shares</span>
+        </div>
 
-      @if (reportTarget(); as target) {
-        <form class="stack-sm inline-panel" [formGroup]="reportForm" (ngSubmit)="submitReport()">
-          <div class="form-field">
-            <label for="report-reason">Report reason ({{ target.type.toLowerCase() }})</label>
-            <textarea
-              id="report-reason"
-              rows="2"
-              maxlength="500"
-              formControlName="reason"
-              placeholder="Explain why this should be reviewed (at least 5 characters)…"
-            ></textarea>
-          </div>
-          <div class="row-end">
-            <button type="button" class="btn btn-secondary btn-sm" (click)="reportTarget.set(null)">
-              Cancel
+        <div class="reaction-bar" aria-label="Reactions">
+          @for (option of reactionOptions; track option.type) {
+            <button
+              type="button"
+              class="reaction-pill"
+              [class.active]="p.viewerReaction === option.type"
+              [disabled]="busy()"
+              (click)="toggleReaction(option.type)"
+            >
+              <span>{{ option.label }}</span>
+              @if (p.reactionCounts[option.type]; as count) {
+                <span class="reaction-count">{{ count }}</span>
+              }
             </button>
-            <button type="submit" class="btn btn-danger-solid btn-sm" [disabled]="busy()">
-              Submit report
-            </button>
-          </div>
-        </form>
-      }
-    </article>
+          }
+        </div>
 
-    <section class="card stack">
-      <h2>Comments ({{ p.commentCount }})</h2>
-
-      @if (p.commentsEnabled) {
-        <form class="comment-form" [formGroup]="commentForm" (ngSubmit)="addComment()">
-          <div class="form-field comment-input">
+        @if (p.commentsEnabled) {
+          <form class="comment-form" [formGroup]="commentForm" (ngSubmit)="addComment()">
             <label class="sr-only" for="new-comment">Write a comment</label>
             <input
               id="new-comment"
+              class="comment-input"
               formControlName="body"
               maxlength="1000"
-              placeholder="Write a comment…"
+              placeholder="Add a comment…"
             />
-          </div>
-          <button type="submit" class="btn btn-primary btn-sm" [disabled]="busy()">
-            <app-icon name="send" [size]="15" />
-            <span>Comment</span>
-          </button>
-        </form>
-      } @else {
-        <p class="muted">Comments are disabled on this post.</p>
-      }
-
-      @if (p.comments.length === 0) {
-        <p class="muted">No comments yet.</p>
-      } @else {
-        <ul class="comment-list">
-          @for (comment of p.comments; track comment.id) {
-            <li class="comment-item">
-              <div class="row-between">
-                <a class="comment-author" [routerLink]="['/users', comment.authorId]">
-                  Member {{ comment.authorId.slice(0, 8) }}
-                </a>
-                <span class="muted comment-time">
-                  {{ comment.createdAt | date: 'short' }}
-                  @if (comment.edited) {
-                    · edited
-                  }
-                </span>
-              </div>
-
-              @if (editingCommentId() === comment.id) {
-                <form
-                  class="stack-sm"
-                  [formGroup]="editCommentForm"
-                  (ngSubmit)="saveCommentEdit(comment.id)"
-                >
-                  <input formControlName="body" maxlength="1000" />
-                  <div class="row-end">
-                    <button
-                      type="button"
-                      class="btn btn-secondary btn-sm"
-                      (click)="editingCommentId.set(null)"
-                    >
-                      Cancel
-                    </button>
-                    <button type="submit" class="btn btn-primary btn-sm" [disabled]="busy()">
-                      Save
-                    </button>
-                  </div>
-                </form>
-              } @else {
-                <p class="comment-body">{{ comment.body }}</p>
-              }
-
-              <div class="row comment-actions">
-                @if (comment.viewerIsAuthor) {
-                  <button
-                    type="button"
-                    class="link-btn"
-                    (click)="startEditComment(comment)"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    class="link-btn danger"
-                    (click)="deleteComment(comment.id)"
-                  >
-                    Delete
-                  </button>
-                } @else {
-                  <button
-                    type="button"
-                    class="link-btn"
-                    (click)="openReport('COMMENT', comment.id)"
-                  >
-                    Report
-                  </button>
-                }
-              </div>
-            </li>
-          }
-        </ul>
-      }
-    </section>
+            <button type="submit" class="btn-link post-btn" [disabled]="busy()">Post</button>
+          </form>
+        } @else {
+          <p class="muted comments-disabled">Comments are disabled on this post.</p>
+        }
+      </div>
+    </article>
   </div>
 }

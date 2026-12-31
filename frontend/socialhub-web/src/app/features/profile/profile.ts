@@ -2,7 +2,7 @@ import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { Observable, forkJoin, switchMap } from 'rxjs';
+import { Observable, catchError, forkJoin, of, switchMap } from 'rxjs';
 import { apiErrorMessage } from '../../core/api-error';
 import {
   AccountVisibility,
@@ -65,6 +65,8 @@ export class ProfilePage {
   protected readonly outgoingRequestId = signal<string | null>(null);
 
   protected readonly posts = signal<PostItem[]>([]);
+  protected readonly friendsCount = signal<number | null>(null);
+  protected readonly followersCount = signal<number | null>(null);
   protected readonly loadingPosts = signal(false);
   protected readonly postsNextCursor = signal<string | null>(null);
   protected readonly postsHasMore = signal(false);
@@ -243,6 +245,9 @@ export class ProfilePage {
         this.loading.set(false);
         if (this.auth.isAuthenticated()) {
           this.loadPosts(profile.userId);
+          if (!target || this.showOwnerActions()) {
+            this.loadOwnStats();
+          }
         }
         if (target && this.auth.isAuthenticated() && !this.isSelf()) {
           this.loadRelationships(target);
@@ -275,6 +280,18 @@ export class ProfilePage {
       return;
     }
     this.loadPosts(p.userId, cursor);
+  }
+
+  private loadOwnStats(): void {
+    this.friendsCount.set(null);
+    this.followersCount.set(null);
+    forkJoin({
+      friends: this.social.listFriends().pipe(catchError(() => of({ items: [] }))),
+      followers: this.social.listFollowers().pipe(catchError(() => of({ items: [] }))),
+    }).subscribe(({ friends, followers }) => {
+      this.friendsCount.set(friends.items.length);
+      this.followersCount.set(followers.items.length);
+    });
   }
 
   private loadPosts(authorId: string, cursor?: string | null): void {

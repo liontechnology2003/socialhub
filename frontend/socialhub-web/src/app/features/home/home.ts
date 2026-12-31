@@ -6,6 +6,7 @@ import { catchError, forkJoin, of } from 'rxjs';
 import { MyProfile, PostItem, StoryItem } from '../../core/api.models';
 import { AuthService } from '../../core/auth.service';
 import { FeedService } from '../../core/feed.service';
+import { PostService } from '../../core/post.service';
 import { ProfileService } from '../../core/profile.service';
 import { SocialGraphService } from '../../core/social-graph.service';
 import { StoryService } from '../../core/story.service';
@@ -33,6 +34,9 @@ export class Home {
   private readonly social = inject(SocialGraphService);
   private readonly feedService = inject(FeedService);
   private readonly storyService = inject(StoryService);
+  private readonly postService = inject(PostService);
+
+  protected readonly liking = signal<Record<string, boolean>>({});
 
   protected readonly initials = getInitials;
   protected readonly avatarTone = getAvatarTone;
@@ -112,6 +116,56 @@ export class Home {
         }
       },
       error: () => undefined,
+    });
+  }
+
+  protected toggleLike(post: PostItem, event: Event): void {
+    event.preventDefault();
+    event.stopPropagation();
+    if (this.liking()[post.id]) {
+      return;
+    }
+    this.liking.update((state) => ({ ...state, [post.id]: true }));
+    const stopLiking = () => this.liking.update((state) => ({ ...state, [post.id]: false }));
+
+    if (post.viewerReaction !== null) {
+      this.postService.removeReaction(post.id).subscribe({
+        next: () => {
+          this.feedPosts.update((list) =>
+            list.map((item) =>
+              item.id === post.id
+                ? {
+                    ...item,
+                    viewerReaction: null,
+                    reactionCount: Math.max(0, item.reactionCount - 1),
+                  }
+                : item,
+            ),
+          );
+          stopLiking();
+        },
+        error: stopLiking,
+      });
+      return;
+    }
+
+    this.postService.setReaction(post.id, 'LIKE').subscribe({
+      next: (result) => {
+        this.feedPosts.update((list) =>
+          list.map((item) =>
+            item.id === post.id
+              ? {
+                  ...item,
+                  viewerReaction: 'LIKE',
+                  reactionCount: result.reactionCount,
+                  reactionCounts: result.reactionCounts,
+                }
+              : item,
+          ),
+        );
+        stopLiking();
+      },
+      error: stopLiking,
     });
   }
 
