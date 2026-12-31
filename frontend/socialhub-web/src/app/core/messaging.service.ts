@@ -1,6 +1,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
+import { WebSocketService } from './websocket.service';
 import {
   ConversationResponse,
   ConversationSummary,
@@ -8,12 +9,19 @@ import {
   MessageItem,
   MessagePageResponse,
   SendMessageRequest,
+  SendMessageWsRequest,
+  WebSocketMessage,
+  MessageAck,
+  TypingIndicator,
+  MarkReadWsRequest,
 } from './api.models';
 
-/** Client for the messaging REST API. */
+/** Client for the messaging REST API with WebSocket real-time support. */
 @Injectable({ providedIn: 'root' })
 export class MessagingService {
   private readonly http = inject(HttpClient);
+  private readonly ws = inject(WebSocketService);
+  readonly wsConnected = this.ws.isConnected;
 
   listConversations(): Observable<ConversationSummary[]> {
     return this.http.get<ConversationSummary[]>('/api/v1/conversations');
@@ -55,5 +63,55 @@ export class MessagingService {
       `/api/v1/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/read`,
       {},
     );
+  }
+
+  // ===== WebSocket methods =====
+
+  /** Send a message via WebSocket for real-time delivery. */
+  sendMessageWs(request: SendMessageWsRequest): void {
+    this.ws.send('/app/chat.sendMessage', request);
+  }
+
+  /** Join a conversation (subscribe to its topic). */
+  joinConversation(conversationId: string): void {
+    this.ws.send('/app/chat.join', { conversationId });
+  }
+
+  /** Leave a conversation. */
+  leaveConversation(conversationId: string): void {
+    this.ws.send('/app/chat.leave', { conversationId });
+  }
+
+  /** Send typing indicator. */
+  sendTyping(conversationId: string, isTyping: boolean): void {
+    this.ws.send('/app/chat.typing', { conversationId, isTyping });
+  }
+
+  /** Mark messages as read via WebSocket. */
+  markReadWs(conversationId: string): void {
+    this.ws.send('/app/chat.read', { conversationId });
+  }
+
+  /** Subscribe to conversation messages. Returns unsubscribe function. */
+  subscribeToConversation(
+    conversationId: string,
+    callback: (message: WebSocketMessage) => void,
+  ): () => void {
+    return this.ws.subscribe(`/topic/conversation.${conversationId}`, callback);
+  }
+
+  /** Subscribe to typing indicators for a conversation. */
+  subscribeToTyping(conversationId: string, callback: (indicator: TypingIndicator) => void): () => void {
+    return this.ws.subscribe(`/topic/conversation.${conversationId}.typing`, callback);
+  }
+
+  /** Subscribe to cross-conversation message updates. */
+  subscribeToMessages(callback: (message: WebSocketMessage) => void): () => void {
+    return this.ws.subscribe('/user/queue/messages', callback);
+  }
+
+  /** Subscribe to message acknowledgments. */
+  subscribeToAcks(callback: (ack: MessageAck) => void): () => void {
+    return this.ws.subscribe('/user/queue/messages.ack', callback);
   }
 }

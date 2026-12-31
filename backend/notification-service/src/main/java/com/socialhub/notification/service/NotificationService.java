@@ -7,8 +7,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,10 +24,14 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class NotificationService {
 
-    private final NotificationRepository repository;
+    private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
 
-    public NotificationService(NotificationRepository repository) {
+    private final NotificationRepository repository;
+    private final SimpMessagingTemplate messagingTemplate;
+
+    public NotificationService(NotificationRepository repository, SimpMessagingTemplate messagingTemplate) {
         this.repository = repository;
+        this.messagingTemplate = messagingTemplate;
     }
 
     @Transactional
@@ -45,8 +52,47 @@ public class NotificationService {
                         relatedEntityType,
                         relatedEntityId,
                         Instant.now());
-        return repository.save(notification);
+        notification = repository.save(notification);
+
+        // Broadcast to WebSocket subscribers
+        broadcastNotification(notification);
+
+        return notification;
     }
+
+    private void broadcastNotification(Notification notification) {
+        try {
+            var response = new NotificationWebSocketResponse(
+                    notification.getId(),
+                    notification.getUserId(),
+                    notification.getType().name(),
+                    notification.getTitle(),
+                    notification.getContent(),
+                    notification.getRelatedEntityType(),
+                    notification.getRelatedEntityId(),
+                    notification.isRead(),
+                    notification.getCreatedAt());
+
+            messagingTemplate.convertAndSendToUser(
+                    notification.getUserId().toString(),
+                    "/queue/notifications",
+                    response);
+        } catch (Exception ex) {
+            log.warn("Failed to broadcast notification {} via WebSocket", notification.getId(), ex);
+        }
+    }
+
+    // Internal record for WebSocket broadcast
+    private record NotificationWebSocketResponse(
+            UUID id,
+            UUID userId,
+            String type,
+            String title,
+            String content,
+            String relatedEntityType,
+            UUID relatedEntityId,
+            boolean read,
+            Instant createdAt) {}
 
     @Transactional(readOnly = true)
     public Page<Notification> listForUser(UUID userId, Pageable pageable) {

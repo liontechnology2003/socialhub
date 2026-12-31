@@ -1,0 +1,78 @@
+package com.socialhub.notification.config;
+
+import com.socialhub.notification.interceptor.JwtHandshakeInterceptor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.messaging.simp.config.ChannelRegistration;
+import org.springframework.messaging.simp.config.MessageBrokerRegistry;
+import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
+import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
+import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
+
+/**
+ * STOMP over WebSocket configuration for real-time notifications.
+ *
+ * Endpoints:
+ * - /ws/notifications (with SockJS fallback) - notifications WebSocket endpoint
+ *
+ * Destination prefixes:
+ * - /app - client-to-server messages (MessageMapping)
+ * - /topic - server-to-client broadcast (not used for notifications)
+ * - /user - user-specific messages (notifications, acks)
+ */
+@Configuration
+@EnableWebSocketMessageBroker
+public class StompWebSocketConfig implements WebSocketMessageBrokerConfigurer {
+
+    private final JwtHandshakeInterceptor jwtHandshakeInterceptor;
+
+    @Value("${spring.rabbitmq.host:localhost}")
+    private String rabbitHost;
+
+    @Value("${spring.rabbitmq.stomp-port:61613}")
+    private int rabbitPort;
+
+    @Value("${spring.rabbitmq.virtual-host:/}")
+    private String rabbitVirtualHost;
+
+    @Value("${spring.rabbitmq.username:socialhub}")
+    private String rabbitUsername;
+
+    @Value("${spring.rabbitmq.password:socialhub_dev_password}")
+    private String rabbitPassword;
+
+    public StompWebSocketConfig(JwtHandshakeInterceptor jwtHandshakeInterceptor) {
+        this.jwtHandshakeInterceptor = jwtHandshakeInterceptor;
+    }
+
+    @Override
+    public void configureMessageBroker(MessageBrokerRegistry registry) {
+        // Application destination prefix (client -> server via @MessageMapping)
+        registry.setApplicationDestinationPrefixes("/app");
+
+        // Broker destination prefixes (server -> client via SimpMessagingTemplate)
+        // Using STOMP broker relay with RabbitMQ for multi-instance fan-out
+        registry.enableStompBrokerRelay("/topic", "/queue", "/user")
+                .setRelayHost(rabbitHost)
+                .setRelayPort(rabbitPort)
+                .setVirtualHost(rabbitVirtualHost)
+                .setClientLogin(rabbitUsername)
+                .setClientPasscode(rabbitPassword)
+                .setSystemLogin(rabbitUsername)
+                .setSystemPasscode(rabbitPassword);
+    }
+
+    @Override
+    public void configureClientInboundChannel(ChannelRegistration registration) {
+        registration.interceptors(jwtHandshakeInterceptor);
+    }
+
+    @Override
+    public void registerStompEndpoints(StompEndpointRegistry registry) {
+        // Notifications WebSocket endpoint with SockJS fallback
+        registry.addEndpoint("/ws/notifications")
+                .addInterceptors(jwtHandshakeInterceptor)
+                .setAllowedOriginPatterns("*")
+                .withSockJS();
+    }
+}

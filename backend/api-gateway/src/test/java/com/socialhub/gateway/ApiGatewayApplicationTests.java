@@ -31,6 +31,7 @@ class ApiGatewayApplicationTests {
                         "messaging-service",
                         "messaging-websocket",
                         "notification-service",
+                        "notification-websocket",
                         "group-service");
     }
 }

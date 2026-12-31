@@ -21,7 +21,6 @@ export class App {
 
   @HostListener('window:visibilitychange')
   onVisibilityChange(): void {
-    this.notifications.setPollingEnabled(!document.hidden);
     if (!document.hidden) {
       this.notifications.refreshUnreadCount();
     }

@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { Component, effect, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, finalize, of } from 'rxjs';
 import { NotificationService } from '../../core/notification.service';
@@ -11,7 +11,7 @@ import { formatRelativeTime, getNotificationIcon, getInitials, getAvatarTone } f
 @Component({
   selector: 'app-notifications',
   standalone: true,
-  imports: [CommonModule, RouterLink, Icon],
+  imports: [CommonModule, Icon],
   templateUrl: './notifications.html',
   styleUrl: './notifications.scss',
 })
@@ -24,7 +24,7 @@ export class NotificationsPage {
   protected readonly formatRelativeTime = formatRelativeTime;
   protected readonly getNotificationIcon = getNotificationIcon;
 
-  // Use service's unread count (polling + manual refresh)
+  // Use the service's unread count, refreshed over HTTP and WebSocket events.
   protected readonly unreadCount = this.notifications.unreadCount;
 
   protected readonly list = signal<Notification[]>([]);
@@ -36,6 +36,18 @@ export class NotificationsPage {
 
   constructor() {
     this.loadPage(0);
+
+    effect(() => {
+      const incoming = this.notifications.notifications();
+      if (incoming.length === 0) return;
+      this.list.update((current) => {
+        const knownIds = new Set(current.map((notification) => notification.id));
+        return [
+          ...incoming.filter((notification) => !knownIds.has(notification.id)),
+          ...current,
+        ];
+      });
+    });
 
     // Refresh unread count on navigation
     this.router.events.pipe(takeUntilDestroyed()).subscribe(() => {

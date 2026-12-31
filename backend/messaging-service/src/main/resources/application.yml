@@ -18,6 +18,7 @@ spring:
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5672}
+    stomp-port: ${RABBITMQ_STOMP_PORT:61613}
     username: ${RABBITMQ_USERNAME:socialhub}
     password: ${RABBITMQ_PASSWORD:socialhub_dev_password}
 
@@ -43,6 +44,8 @@ info:
 socialhub:
   security:
     secret: ${JWT_SECRET:socialhub-local-dev-jwt-secret-change-me-0123456789}
+    public-paths:
+      - /ws/**
   outbox:
     enabled: true
     publisher-enabled: true

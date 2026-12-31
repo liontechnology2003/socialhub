@@ -3,6 +3,7 @@ name: socialhub
 x-app-env: &app-env
   RABBITMQ_HOST: rabbitmq
   RABBITMQ_PORT: 5672
+  RABBITMQ_STOMP_PORT: ${RABBITMQ_STOMP_PORT:-61613}
   RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-socialhub}
   RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-socialhub_dev_password}
   JWT_SECRET: ${JWT_SECRET:-socialhub-local-dev-jwt-secret-change-me-0123456789}
@@ -33,11 +34,13 @@ services:
 
   rabbitmq:
     image: rabbitmq:4-management-alpine
+    command: ["sh", "-c", "rabbitmq-plugins enable --offline rabbitmq_stomp && rabbitmq-server"]
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-socialhub}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-socialhub_dev_password}
     ports:
       - "${RABBITMQ_PORT:-5672}:5672"
+      - "${RABBITMQ_STOMP_PORT:-61613}:61613"
       - "${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
@@ -111,6 +114,7 @@ services:
       MESSAGING_SERVICE_URI: http://messaging-service:8088
       MESSAGING_SERVICE_WS_URI: ws://messaging-service:8088
       NOTIFICATION_SERVICE_URI: http://notification-service:8089
+      NOTIFICATION_SERVICE_WS_URI: ws://notification-service:8089
       GROUP_SERVICE_URI: http://group-service:8090
     ports:
       - "8080:8080"

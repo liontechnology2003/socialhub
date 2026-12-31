@@ -388,3 +388,74 @@ export interface UnreadCount {
 export interface MarkReadRequest {
   read: boolean;
 }
+
+// --- WebSocket / STOMP ---------------------------------------------------------
+export type WebSocketConnectionState = 'connecting' | 'connected' | 'disconnected' | 'error';
+
+export interface WebSocketMessage {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  senderUsername?: string | null;
+  senderDisplayName?: string | null;
+  senderAvatarMediaId?: string | null;
+  content: string;
+  type: string;
+  createdAt: string;
+  status: 'SENT' | 'DELIVERED' | 'READ' | 'ERROR';
+}
+
+export interface MessageAck {
+  tempId: string;
+  messageId: string | null;
+  status: string;
+}
+
+export interface TypingIndicator {
+  conversationId: string;
+  userId: string;
+  username: string;
+  isTyping: boolean;
+}
+
+export interface SendMessageWsRequest {
+  conversationId: string;
+  content: string;
+  tempId: string;
+}
+
+export interface MarkReadWsRequest {
+  conversationId: string;
+}
+
+export interface MarkReadWsResponse {
+  conversationId: string;
+  userId: string;
+  count: number;
+}
+
+export interface NotificationWsResponse {
+  id: string;
+  userId: string;
+  type: string;
+  title: string;
+  content: string;
+  relatedEntityType: string | null;
+  relatedEntityId: string | null;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface MarkNotificationReadWsRequest {
+  notificationId: string;
+}
+
+export interface MarkNotificationReadWsResponse {
+  notificationId: string;
+  success: boolean;
+  status: string;
+}
+
+export interface MarkAllNotificationsReadWsResponse {
+  count: number;
+}

@@ -44,11 +44,15 @@ spring:
             - id: messaging-websocket
               uri: ${MESSAGING_SERVICE_WS_URI:ws://localhost:8088}
               predicates:
-                - Path=/ws/**
+                - Path=/ws/messages/**
             - id: notification-service
               uri: ${NOTIFICATION_SERVICE_URI:http://localhost:8089}
               predicates:
                 - Path=/api/v1/notifications/**
+            - id: notification-websocket
+              uri: ${NOTIFICATION_SERVICE_WS_URI:ws://localhost:8089}
+              predicates:
+                - Path=/ws/notifications/**
             - id: group-service
               uri: ${GROUP_SERVICE_URI:http://localhost:8090}
               predicates:

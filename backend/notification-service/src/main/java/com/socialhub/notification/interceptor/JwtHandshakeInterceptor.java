@@ -1,0 +1,120 @@
+package com.socialhub.notification.interceptor;
+
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.security.Principal;
+import java.util.Map;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.server.ServerHttpRequest;
+import org.springframework.http.server.ServerHttpResponse;
+import org.springframework.lang.Nullable;
+import org.springframework.messaging.Message;
+import org.springframework.messaging.MessageChannel;
+import org.springframework.messaging.simp.stomp.StompCommand;
+import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
+import org.springframework.messaging.support.ChannelInterceptor;
+import org.springframework.messaging.support.MessageHeaderAccessor;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.stereotype.Component;
+import org.springframework.web.socket.WebSocketHandler;
+import org.springframework.web.socket.server.HandshakeInterceptor;
+
+/** Authenticates STOMP connections using the shared resource-server JWT decoder. */
+@Component
+public class JwtHandshakeInterceptor implements HandshakeInterceptor, ChannelInterceptor {
+
+    private static final Logger log = LoggerFactory.getLogger(JwtHandshakeInterceptor.class);
+
+    private final JwtDecoder jwtDecoder;
+
+    public JwtHandshakeInterceptor(JwtDecoder jwtDecoder) {
+        this.jwtDecoder = jwtDecoder;
+    }
+
+    @Override
+    public boolean beforeHandshake(
+            ServerHttpRequest request,
+            ServerHttpResponse response,
+            WebSocketHandler wsHandler,
+            Map<String, Object> attributes) {
+        String token = extractToken(request);
+        if (token == null) {
+            return true; // SockJS sends the access token in the STOMP CONNECT frame.
+        }
+
+        try {
+            attributes.put("jwt", jwtDecoder.decode(token));
+        } catch (Exception ex) {
+            log.debug("WebSocket handshake token was not accepted: {}", ex.getMessage());
+        }
+        return true;
+    }
+
+    @Override
+    public void afterHandshake(
+            ServerHttpRequest request,
+            ServerHttpResponse response,
+            WebSocketHandler wsHandler,
+            @Nullable Exception exception) {}
+
+    @Override
+    public Message<?> preSend(Message<?> message, MessageChannel channel) {
+        StompHeaderAccessor accessor =
+                MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
+        if (accessor == null || !StompCommand.CONNECT.equals(accessor.getCommand())) {
+            return message;
+        }
+
+        Jwt jwt = null;
+        Map<String, Object> attributes = accessor.getSessionAttributes();
+        if (attributes != null && attributes.get("jwt") instanceof Jwt handshakeJwt) {
+            jwt = handshakeJwt;
+        }
+
+        if (jwt == null) {
+            String token = accessor.getFirstNativeHeader(HttpHeaders.AUTHORIZATION);
+            if (token != null && token.startsWith("Bearer ")) {
+                token = token.substring(7);
+            }
+            if (token == null || token.isBlank()) {
+                throw new IllegalArgumentException("Authentication required");
+            }
+            jwt = jwtDecoder.decode(token);
+        }
+
+        String subject = jwt.getSubject();
+        UUID.fromString(subject);
+        accessor.setUser(new StompPrincipal(subject, jwt.getClaimAsString("username")));
+        return message;
+    }
+
+    private String extractToken(ServerHttpRequest request) {
+        String authorization = request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
+        if (authorization != null && authorization.startsWith("Bearer ")) {
+            return authorization.substring(7);
+        }
+
+        String query = request.getURI().getRawQuery();
+        if (query == null) {
+            return null;
+        }
+        for (String parameter : query.split("&")) {
+            String[] pair = parameter.split("=", 2);
+            if (pair.length == 2 && "token".equals(pair[0])) {
+                return URLDecoder.decode(pair[1], StandardCharsets.UTF_8);
+            }
+        }
+        return null;
+    }
+
+    public record StompPrincipal(String userId, String username) implements Principal {
+        @Override
+        public String getName() {
+            return userId;
+        }
+    }
+}

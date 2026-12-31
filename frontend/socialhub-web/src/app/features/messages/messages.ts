@@ -13,6 +13,7 @@ import {
   MessageItem,
   MessagePageResponse,
   PublicProfile,
+  WebSocketMessage,
 } from '../../core/api.models';
 import { Icon } from '../../shared/icon';
 import { getAvatarTone, getInitials, formatRelativeTime } from '../../shared/avatar-utils';
@@ -132,6 +133,17 @@ export class MessagesPage {
       }
     });
 
+    effect((onCleanup) => {
+      const conversationId = this.selectedConversationId();
+      if (!conversationId || !this.messaging.wsConnected()) return;
+
+      const unsubscribe = this.messaging.subscribeToConversation(conversationId, (message) =>
+        this.handleWebSocketMessage(message),
+      );
+      this.messaging.joinConversation(conversationId);
+      onCleanup(unsubscribe);
+    });
+
     // Resolve display profiles for participants of all conversations and friends.
     effect(() => {
       const myId = this.auth.currentUser()?.id;
@@ -179,6 +191,7 @@ export class MessagesPage {
 
   ngOnDestroy(): void {
     this.stopThreadPolling();
+    this.inbox.setActiveConversation(null);
   }
 
   // --- Profiles ---------------------------------------------------------------
@@ -228,6 +241,7 @@ export class MessagesPage {
 
   private activateConversation(conversationId: string): void {
     this.stopThreadPolling();
+    this.inbox.setActiveConversation(conversationId);
     this.selectedConversationId.set(conversationId);
     this.messages.set([]);
     this.messagesError.set(null);
@@ -242,6 +256,7 @@ export class MessagesPage {
 
   private deactivateConversation(): void {
     this.stopThreadPolling();
+    this.inbox.setActiveConversation(null);
     this.selectedConversationId.set(null);
     this.messages.set([]);
     this.messagesError.set(null);
@@ -408,6 +423,42 @@ export class MessagesPage {
     });
   }
 
+  private handleWebSocketMessage(message: WebSocketMessage): void {
+    if (message.conversationId !== this.selectedConversationId()) return;
+
+    const incoming: ChatMessage = {
+      id: message.id,
+      conversationId: message.conversationId,
+      senderId: message.senderId,
+      content: message.content,
+      messageType: message.type as MessageItem['messageType'],
+      createdAt: message.createdAt,
+      editedAt: null,
+    };
+
+    this.messages.update((current) => {
+      if (current.some((item) => item.id === incoming.id)) return current;
+      const pendingIndex = current.findIndex(
+        (item) => item.pending && item.senderId === incoming.senderId && item.content === incoming.content,
+      );
+      if (pendingIndex >= 0) {
+        const updated = [...current];
+        updated[pendingIndex] = incoming;
+        return updated;
+      }
+      return [...current, incoming];
+    });
+
+    this.updateInboxPreview(message.conversationId, incoming);
+    if (message.senderId !== this.auth.currentUser()?.id) {
+      this.markRead(message.conversationId, message.id);
+      const conversation = this.selectedConversation();
+      this.announcement.set(
+        `New message from ${conversation ? this.conversationName(conversation) : 'someone'}`,
+      );
+    }
+  }
+
   // --- Sending ----------------------------------------------------------------
 
   protected sendMessage(content: string): void {
@@ -433,10 +484,8 @@ export class MessagesPage {
     this.messaging.sendMessage(convId, { content: trimmed }).subscribe({
       next: (serverMsg) => {
         this.messages.update((list) => {
-          const withoutDuplicate = list.filter((m) => m.id !== serverMsg.id);
-          return withoutDuplicate.map((m) =>
-            m.id === tempId ? { ...serverMsg, pending: false, failed: false } : m,
-          );
+          const withoutDuplicate = list.filter((m) => m.id !== tempId && m.id !== serverMsg.id);
+          return [...withoutDuplicate, { ...serverMsg, pending: false, failed: false }];
         });
         this.updateInboxPreview(convId, serverMsg);
       },

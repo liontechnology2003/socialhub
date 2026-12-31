@@ -1,49 +1,79 @@
 import { inject, Injectable, signal, computed, effect } from '@angular/core';
 import { AuthService } from './auth.service';
 import { MessagingService } from './messaging.service';
-import { ConversationSummary } from './api.models';
+import { WebSocketService } from './websocket.service';
+import { ConversationSummary, WebSocketMessage } from './api.models';
 
-/** Shared inbox state with periodic polling for unread counts. */
+/** Shared inbox state with WebSocket real-time updates. */
 @Injectable({ providedIn: 'root' })
 export class MessagingInboxService {
   private readonly auth = inject(AuthService);
   private readonly messaging = inject(MessagingService);
+  private readonly ws = inject(WebSocketService);
 
   readonly conversations = signal<ConversationSummary[]>([]);
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
+  readonly wsConnected = this.ws.isConnected;
 
   readonly unreadTotal = computed(() =>
     this.conversations().reduce((sum, c) => sum + (c.unreadCount ?? 0), 0),
   );
 
-  private pollHandle: ReturnType<typeof setInterval> | null = null;
-  private readonly POLL_INTERVAL_MS = 15_000;
-
   constructor() {
+    // Subscribe to WebSocket events when connected
+    effect(() => {
+      if (!this.ws.isConnected()) {
+        this.wsUnsubscribe?.();
+        this.wsUnsubscribe = null;
+      } else if (!this.wsUnsubscribe) {
+        this.wsUnsubscribe = this.ws.subscribe<WebSocketMessage>(
+          '/user/queue/messages',
+          (message) => this.handleNewMessage(message),
+        );
+      }
+    });
+
+    // Load conversations when authenticated
     effect(() => {
       if (this.auth.isAuthenticated()) {
-        this.startPolling();
+        this.refresh();
       } else {
-        this.stopPolling();
         this.conversations.set([]);
         this.error.set(null);
       }
+    }, { allowSignalWrites: true });
+  }
+
+  private wsUnsubscribe: (() => void) | null = null;
+  private activeConversationId: string | null = null;
+
+  private handleNewMessage(msg: WebSocketMessage): void {
+    const isOwnMessage = msg.senderId === this.auth.currentUser()?.id;
+    // Update the conversation's last message and unread count
+    this.conversations.update((list) => {
+      const idx = list.findIndex((c) => c.id === msg.conversationId);
+      if (idx >= 0) {
+        const updated = [...list];
+        updated[idx] = {
+          ...updated[idx],
+          lastMessage: {
+            id: msg.id,
+            senderId: msg.senderId,
+            content: msg.content,
+            createdAt: msg.createdAt,
+          },
+          unreadCount:
+            (updated[idx].unreadCount ?? 0) +
+            (isOwnMessage || this.activeConversationId === msg.conversationId ? 0 : 1),
+          updatedAt: msg.createdAt,
+        };
+        // Re-sort: most recent activity first
+        updated.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+        return updated;
+      }
+      return list;
     });
-  }
-
-  private startPolling(): void {
-    this.refresh();
-    if (!this.pollHandle) {
-      this.pollHandle = setInterval(() => this.refresh(), this.POLL_INTERVAL_MS);
-    }
-  }
-
-  private stopPolling(): void {
-    if (this.pollHandle) {
-      clearInterval(this.pollHandle);
-      this.pollHandle = null;
-    }
   }
 
   refresh(): void {
@@ -59,6 +89,10 @@ export class MessagingInboxService {
         this.loading.set(false);
       },
     });
+  }
+
+  setActiveConversation(conversationId: string | null): void {
+    this.activeConversationId = conversationId;
   }
 
   /** Update a single conversation locally after sending/receiving a message. */
@@ -81,9 +115,5 @@ export class MessagingInboxService {
   /** Remove a conversation locally (e.g., after delete — not implemented in v1). */
   removeConversation(conversationId: string): void {
     this.conversations.update((list) => list.filter((c) => c.id !== conversationId));
-  }
-
-  ngOnDestroy(): void {
-    this.stopPolling();
   }
 }
