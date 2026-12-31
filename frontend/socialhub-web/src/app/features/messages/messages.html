@@ -1,141 +1,219 @@
 <div class="ig-messages">
   <div class="ig-messages-split">
-    <!-- Conversation List (Inbox) -->
+    <!-- Conversation list (inbox) -->
     <aside class="ig-inbox" aria-label="Conversations">
       <header class="ig-inbox-header">
         <div class="ig-inbox-title-row">
           <h1>Messages</h1>
           @if (unreadTotal() > 0) {
-            <span class="ig-badge">{{ unreadTotal() }}</span>
+            <span class="ig-count-badge">{{ unreadTotal() > 99 ? '99+' : unreadTotal() }}</span>
           }
         </div>
         <button type="button" class="ig-icon-btn" (click)="openCompose()" aria-label="New message">
-          <app-icon name="plus" [size]="24" />
+          <app-icon name="plus" [size]="22" />
         </button>
       </header>
 
-      @if (loading()) {
-        <div class="ig-inbox-loading" aria-label="Loading conversations">
-          @for (i of [1, 2, 3]; track i) {
-            <div class="skeleton ig-inbox-skeleton"></div>
+      <div class="ig-inbox-search">
+        <app-icon name="search" [size]="16" />
+        <input
+          type="search"
+          placeholder="Search messages"
+          aria-label="Search conversations"
+          autocomplete="off"
+          [value]="inboxQuery()"
+          (input)="onInboxSearch($event)"
+        />
+        @if (inboxQuery()) {
+          <button type="button" class="ig-search-clear" (click)="clearInboxSearch()" aria-label="Clear search">
+            <app-icon name="x" [size]="14" />
+          </button>
+        }
+      </div>
+
+      @if (loading() && conversations().length === 0) {
+        <div class="ig-inbox-skeleton" aria-label="Loading conversations">
+          @for (i of [1, 2, 3, 4, 5]; track i) {
+            <div class="ig-skeleton-row">
+              <div class="skeleton ig-skeleton-avatar"></div>
+              <div class="ig-skeleton-lines">
+                <div class="skeleton ig-skeleton-line long"></div>
+                <div class="skeleton ig-skeleton-line short"></div>
+              </div>
+            </div>
           }
         </div>
       } @else if (error(); as err) {
-        <div class="ig-inbox-error" role="alert">
-          <app-icon name="alert-circle" [size]="18" />
-          <span>{{ err }}</span>
+        <div class="ig-inbox-state" role="alert">
+          <app-icon name="alert-circle" [size]="36" />
+          <h3>Couldn't load messages</h3>
+          <p>{{ err }}</p>
           <button type="button" class="btn btn-secondary btn-sm" (click)="inbox.refresh()">Retry</button>
         </div>
       } @else if (conversations().length === 0) {
-        <div class="ig-inbox-empty">
-          <app-icon name="message" [size]="48" />
+        <div class="ig-inbox-state">
+          <span class="ig-state-icon"><app-icon name="message" [size]="30" /></span>
           <h3>No messages yet</h3>
           <p>Start a conversation with a friend.</p>
-          <button type="button" class="btn btn-primary" (click)="openCompose()">Send a message</button>
+          <button type="button" class="btn btn-primary btn-sm" (click)="openCompose()">Send message</button>
+        </div>
+      } @else if (filteredConversations().length === 0) {
+        <div class="ig-inbox-state">
+          <app-icon name="search" [size]="30" />
+          <h3>No conversations found</h3>
+          <p>No chats match “{{ inboxQuery().trim() }}”.</p>
+          <button type="button" class="btn btn-secondary btn-sm" (click)="clearInboxSearch()">Clear search</button>
         </div>
       } @else {
-        <div class="ig-inbox-list" role="list">
-          @for (conv of conversations(); track conv.id) {
-            <button
-              type="button"
-              class="ig-inbox-row"
-              [class.active]="selectedConversationId() === conv.id"
-              [class.unread]="conv.unreadCount > 0"
-              (click)="selectConversation(conv.id)"
-              role="listitem"
-            >
-              <span class="ig-inbox-avatar" [style.background]="avatarTone(otherParticipantId(conv)).bg" [style.color]="avatarTone(otherParticipantId(conv)).fg">
-                {{ initials(otherParticipantName(conv)) }}
-              </span>
-              <div class="ig-inbox-content">
-                <div class="ig-inbox-main">
-                  <strong>{{ otherParticipantName(conv) }}</strong>
-                  <time class="ig-inbox-time" [attr.datetime]="conv.updatedAt">{{ formatRelativeTime(conv.updatedAt) }}</time>
-                </div>
-                <div class="ig-inbox-preview">
-                  @if (conv.lastMessage; as last) {
-                    <span [class.unread]="conv.unreadCount > 0">
-                      @if (last.senderId !== auth.currentUser()?.id) {
-                        <span class="ig-unread-dot" aria-hidden="true"></span>
+        <ul class="ig-inbox-list">
+          @for (conv of filteredConversations(); track conv.id) {
+            <li>
+              <button
+                type="button"
+                class="ig-inbox-row"
+                [class.active]="selectedConversationId() === conv.id"
+                [class.unread]="conv.unreadCount > 0"
+                [attr.aria-current]="selectedConversationId() === conv.id ? 'true' : null"
+                (click)="openConversation(conv.id)"
+              >
+                <span
+                  class="ig-avatar ig-inbox-avatar"
+                  aria-hidden="true"
+                  [style.background]="avatarTone(otherParticipantId(conv) || conv.id).bg"
+                  [style.color]="avatarTone(otherParticipantId(conv) || conv.id).fg"
+                >
+                  {{ initials(conversationName(conv)) }}
+                </span>
+                <span class="ig-inbox-content">
+                  <span class="ig-inbox-top">
+                    <strong class="ig-inbox-name">{{ conversationName(conv) }}</strong>
+                    <time class="ig-inbox-time" [attr.datetime]="conv.updatedAt">{{ formatRelativeTime(conv.updatedAt) }}</time>
+                  </span>
+                  <span class="ig-inbox-bottom">
+                    <span class="ig-inbox-preview">
+                      @if (conv.lastMessage; as last) {
+                        @if (last.senderId === auth.currentUser()?.id) {
+                          <span class="ig-preview-prefix">You: </span>
+                        }
+                        {{ last.content }}
+                      } @else {
+                        <span class="ig-preview-empty">No messages yet</span>
                       }
-                      {{ last.content }}
                     </span>
-                  } @else {
-                    <span class="muted">No messages yet</span>
-                  }
-                </div>
-              </div>
-              @if (conv.unreadCount > 0) {
-                <span class="ig-inbox-unread-badge">{{ conv.unreadCount > 9 ? '9+' : conv.unreadCount }}</span>
-              }
-            </button>
+                    @if (conv.unreadCount > 0) {
+                      <span class="ig-inbox-badge" [attr.aria-label]="conv.unreadCount + ' unread messages'">
+                        {{ conv.unreadCount > 9 ? '9+' : conv.unreadCount }}
+                      </span>
+                    }
+                  </span>
+                </span>
+              </button>
+            </li>
           }
-        </div>
+        </ul>
       }
     </aside>
 
-    <!-- Chat Thread -->
-    <section class="ig-thread" aria-label="Conversation">
-      @if (!selectedConversationId()) {
-        <div class="ig-thread-empty">
-          <app-icon name="message" [size]="64" />
-          <h2>Select a conversation</h2>
-          <p>Choose a conversation from the list or start a new one.</p>
-        </div>
-      } @else if (selectedConversation(); as conv) {
+    <!-- Thread -->
+    <section class="ig-thread" [class.thread-open]="!!selectedConversationId()" aria-label="Conversation">
+      @if (selectedConversation(); as conv) {
         <div class="ig-thread-content">
           <header class="ig-thread-header">
-            <button type="button" class="ig-back-btn" (click)="closeThread()" aria-label="Back to inbox">
-              <app-icon name="arrow-left" [size]="24" />
+            <button type="button" class="ig-icon-btn ig-back-btn" (click)="closeThread()" aria-label="Back to conversations">
+              <app-icon name="arrow-left" [size]="22" />
             </button>
-            <a class="ig-thread-avatar-link" [routerLink]="['/users', otherParticipantId(conv)]">
-              <span class="ig-thread-avatar" [style.background]="avatarTone(otherParticipantId(conv)).bg" [style.color]="avatarTone(otherParticipantId(conv)).fg">
-                {{ initials(otherParticipantName(conv)) }}
+            <a class="ig-thread-avatar-link" [routerLink]="['/users', otherParticipantId(conv)]" aria-label="View profile">
+              <span
+                class="ig-avatar ig-thread-avatar"
+                aria-hidden="true"
+                [style.background]="avatarTone(otherParticipantId(conv) || conv.id).bg"
+                [style.color]="avatarTone(otherParticipantId(conv) || conv.id).fg"
+              >
+                {{ initials(conversationName(conv)) }}
               </span>
             </a>
             <div class="ig-thread-title">
-              <a [routerLink]="['/users', otherParticipantId(conv)]" class="ig-thread-name">{{ otherParticipantName(conv) }}</a>
+              <a class="ig-thread-name" [routerLink]="['/users', otherParticipantId(conv)]">{{ conversationName(conv) }}</a>
+              <span class="ig-thread-sub">Direct message</span>
             </div>
-            <div class="ig-thread-actions">
-              <button type="button" class="ig-icon-btn" aria-label="Call">
-                <app-icon name="activity" [size]="22" />
-              </button>
-              <button type="button" class="ig-icon-btn" aria-label="Video call">
-                <app-icon name="image" [size]="22" />
-              </button>
-              <button type="button" class="ig-icon-btn" aria-label="More options">
-                <app-icon name="more" [size]="22" />
-              </button>
-            </div>
+            <a class="ig-thread-profile" [routerLink]="['/users', otherParticipantId(conv)]" aria-label="View profile">
+              <app-icon name="user" [size]="18" />
+              <span>Profile</span>
+            </a>
           </header>
 
-          <div class="ig-thread-messages" #messagesContainer>
+          <div
+            #messagesScroller
+            class="ig-thread-messages"
+            (scroll)="onMessagesScroll($event)"
+            role="log"
+            aria-label="Messages"
+          >
             @if (loadingMessages() && messages().length === 0) {
               <div class="ig-thread-loading" aria-label="Loading messages">
-                @for (i of [1, 2, 3]; track i) {
-                  <div class="skeleton ig-msg-skeleton"></div>
-                }
+                <div class="skeleton ig-msg-skeleton"></div>
+                <div class="skeleton ig-msg-skeleton own"></div>
+                <div class="skeleton ig-msg-skeleton"></div>
+                <div class="skeleton ig-msg-skeleton own short"></div>
+              </div>
+            } @else if (messagesError(); as err) {
+              <div class="ig-thread-error" role="alert">
+                <app-icon name="alert-circle" [size]="28" />
+                <p>{{ err }}</p>
+                <button type="button" class="btn btn-secondary btn-sm" (click)="reloadMessages()">Try again</button>
+              </div>
+            } @else if (messages().length === 0) {
+              <div class="ig-thread-blank">
+                <span class="ig-thread-blank-icon"><app-icon name="message" [size]="28" /></span>
+                <h3>No messages yet</h3>
+                <p>Say hi to {{ conversationName(conv) }} to start the conversation.</p>
               </div>
             } @else {
               @if (messagesHasMore()) {
-                <button type="button" class="ig-load-more" (click)="loadMoreMessages()">
-                  <app-icon name="arrow-left" [size]="16" />
-                  Load earlier messages
+                <button type="button" class="ig-load-more" (click)="loadMoreMessages()" [disabled]="loadingMessages()">
+                  <app-icon name="arrow-left" [size]="14" />
+                  {{ loadingMessages() ? 'Loading…' : 'Load earlier messages' }}
                 </button>
               }
               @for (msg of messages(); track msg.id; let i = $index) {
                 @if (isNewDay(i)) {
-                  <div class="ig-day-separator"><span>{{ formatDay(messages()[i].createdAt) }}</span></div>
+                  <div class="ig-day-separator"><span>{{ formatDay(msg.createdAt) }}</span></div>
                 }
-                <div class="ig-message" [class.own]="msg.senderId === auth.currentUser()?.id" [class.grouped]="isSameSender(i)">
-                  @if (!isSameSender(i)) {
-                    <span class="ig-msg-avatar" [style.background]="avatarTone(msg.senderId).bg" [style.color]="avatarTone(msg.senderId).fg">
-                      {{ initials(msg.senderId === auth.currentUser()?.id ? 'You' : otherParticipant()) }}
+                <div
+                  class="ig-message"
+                  [class.own]="isOwnMessage(msg)"
+                  [class.grouped]="isSameSender(i)"
+                  [class.group-end]="isGroupEnd(i)"
+                  [class.pending]="msg.pending"
+                  [class.failed]="msg.failed"
+                >
+                  @if (!isOwnMessage(msg)) {
+                    <span
+                      class="ig-avatar ig-msg-avatar"
+                      [class.is-hidden]="isSameSender(i)"
+                      aria-hidden="true"
+                      [style.background]="avatarTone(msg.senderId).bg"
+                      [style.color]="avatarTone(msg.senderId).fg"
+                    >
+                      {{ initials(conversationName(conv)) }}
                     </span>
                   }
-                  <div class="ig-msg-bubble">
-                    <p class="ig-msg-text">{{ msg.content }}</p>
-                    <time class="ig-msg-time" [attr.datetime]="msg.createdAt">{{ formatTime(msg.createdAt) }}</time>
+                  <div class="ig-msg-stack">
+                    <div class="ig-msg-bubble">
+                      <p class="ig-msg-text">{{ msg.content }}</p>
+                    </div>
+                    @if (msg.failed) {
+                      <div class="ig-msg-meta">
+                        <span class="ig-msg-failed">Not sent</span>
+                        <button type="button" class="ig-msg-retry" (click)="retryMessage(msg)">Retry</button>
+                      </div>
+                    } @else if (msg.pending) {
+                      <div class="ig-msg-meta"><span>Sending…</span></div>
+                    } @else if (isGroupEnd(i)) {
+                      <div class="ig-msg-meta">
+                        <time [attr.datetime]="msg.createdAt">{{ formatTime(msg.createdAt) }}</time>
+                      </div>
+                    }
                   </div>
                 </div>
               }
@@ -143,69 +221,149 @@
             }
           </div>
 
-          <form class="ig-thread-compose" (ngSubmit)="onSubmitMessage(composer)">
+          <form class="ig-thread-compose" (submit)="$event.preventDefault(); onSubmitMessage(composer)">
             <textarea
               #composer
               class="ig-composer-input"
               placeholder="Message..."
+              aria-label="Message"
               rows="1"
+              (input)="autoGrow(composer)"
               (keydown.enter)="onKeydownEnter($event, composer)"
-              [disabled]="loadingMessages()"
             ></textarea>
-            <button type="submit" class="ig-send-btn" [disabled]="!composer.value.trim() || loadingMessages()" aria-label="Send">
-              <app-icon name="send" [size]="22" />
+            <button type="submit" class="ig-send-btn" [disabled]="!composer.value.trim()" aria-label="Send message">
+              <app-icon name="send" [size]="20" />
             </button>
           </form>
+        </div>
+      } @else if (selectedConversationId()) {
+        <div class="ig-thread-content">
+          <header class="ig-thread-header">
+            <button type="button" class="ig-icon-btn ig-back-btn" (click)="closeThread()" aria-label="Back to conversations">
+              <app-icon name="arrow-left" [size]="22" />
+            </button>
+            <span class="skeleton ig-header-skeleton-avatar"></span>
+            <div class="ig-thread-title">
+              <span class="skeleton ig-header-skeleton-line"></span>
+            </div>
+          </header>
+          <div class="ig-thread-loading" aria-label="Loading conversation">
+            <div class="skeleton ig-msg-skeleton"></div>
+            <div class="skeleton ig-msg-skeleton own"></div>
+            <div class="skeleton ig-msg-skeleton"></div>
+          </div>
+        </div>
+      } @else {
+        <div class="ig-thread-empty">
+          <span class="ig-thread-empty-icon"><app-icon name="message" [size]="38" /></span>
+          <h2>Your messages</h2>
+          <p>Send a message to start a chat with a friend.</p>
+          <button type="button" class="btn btn-primary" (click)="openCompose()">Send message</button>
         </div>
       }
     </section>
   </div>
 
-  <!-- Compose Modal -->
+  <!-- Compose modal -->
   @if (composeOpen()) {
-    <div class="ig-modal-overlay" (click)="closeCompose()" aria-hidden="true"></div>
-    <div class="ig-modal ig-compose-modal" role="dialog" aria-modal="true" aria-label="New message">
+    <div class="ig-modal-overlay" (click)="closeCompose()"></div>
+    <div
+      class="ig-modal ig-compose-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="ig-compose-title"
+      (keydown)="onModalKeydown($event)"
+    >
       <header class="ig-modal-header">
-        <h2>New message</h2>
+        <h2 id="ig-compose-title">New message</h2>
         <button type="button" class="ig-icon-btn" (click)="closeCompose()" aria-label="Close">
-          <app-icon name="x" [size]="24" />
+          <app-icon name="x" [size]="22" />
         </button>
       </header>
-      <div class="ig-modal-body">
-        <div class="ig-compose-search">
-          <app-icon name="search" [size]="18" />
-          <input
-            type="text"
-            [formControl]="composeSearch"
-            placeholder="Search friends or enter username"
-            (input)="searchUsers(composeSearch.value ?? '')"
-            [disabled]="composeLoading()"
-            autocomplete="off"
-          />
-          @if (composeLoading()) {
-            <span class="spinner" aria-hidden="true"></span>
-          }
-        </div>
-        @if (composeError(); as err) {
-          <div class="alert alert-error">{{ err }}</div>
+
+      <div class="ig-compose-search">
+        <app-icon name="search" [size]="18" />
+        <input
+          #composeSearchInput
+          type="text"
+          [formControl]="composeSearch"
+          placeholder="Search friends or enter a username"
+          aria-label="Search friends or enter a username"
+          autocomplete="off"
+          spellcheck="false"
+          (input)="onComposeInput()"
+        />
+        @if (composeLoading()) {
+          <span class="spinner" aria-hidden="true"></span>
         }
-        <ul class="ig-compose-list" role="listbox">
-          @for (user of composeUsers(); track user.userId) {
-            <li role="option" (click)="startConversation(user.userId)">
-              <span class="ig-compose-avatar" [style.background]="avatarTone(user.userId).bg" [style.color]="avatarTone(user.userId).fg">
-                {{ initials(user.displayName) }}
-              </span>
-              <div class="ig-compose-info">
-                <strong>{{ user.displayName }}</strong>
-                <span class="muted">@{{ user.username }}</span>
-              </div>
-            </li>
-          }
-          @if (!composeLoading() && composeUsers().length === 0) {
-            <li class="ig-compose-empty">No users found</li>
-          }
-        </ul>
       </div>
+
+      <div class="ig-modal-body">
+        @if (composeError(); as err) {
+          <div class="ig-compose-error" role="alert">{{ err }}</div>
+        }
+
+        @if (composeLoading() && composeList().length === 0) {
+          <div class="ig-compose-loading" aria-label="Searching users">
+            @for (i of [1, 2]; track i) {
+              <div class="ig-skeleton-row">
+                <div class="skeleton ig-skeleton-avatar small"></div>
+                <div class="ig-skeleton-lines">
+                  <div class="skeleton ig-skeleton-line long"></div>
+                  <div class="skeleton ig-skeleton-line short"></div>
+                </div>
+              </div>
+            }
+          </div>
+        } @else if (composeList().length > 0) {
+          <ul class="ig-compose-list">
+            @for (user of composeList(); track user.userId) {
+              <li>
+                <button
+                  type="button"
+                  class="ig-compose-row"
+                  [disabled]="composeCreating()"
+                  (click)="startConversation(user.userId)"
+                >
+                  <span
+                    class="ig-avatar ig-compose-avatar"
+                    aria-hidden="true"
+                    [style.background]="avatarTone(user.userId).bg"
+                    [style.color]="avatarTone(user.userId).fg"
+                  >
+                    {{ initials(user.displayName) }}
+                  </span>
+                  <span class="ig-compose-info">
+                    <strong>{{ user.displayName }}</strong>
+                    @if (user.username) {
+                      <span class="ig-compose-username">&#64;{{ user.username }}</span>
+                    }
+                  </span>
+                  <span class="ig-compose-go" aria-hidden="true">
+                    <app-icon name="arrow-right" [size]="16" />
+                  </span>
+                </button>
+              </li>
+            }
+          </ul>
+        } @else if (!composeLoading()) {
+          <div class="ig-compose-empty">
+            @if (composeQuery().trim()) {
+              <p>No users found for “{{ composeQuery().trim() }}”</p>
+              <span>Try a friend's name or an exact username.</span>
+            } @else {
+              <p>No friends to message yet</p>
+              <span>Search by exact username to start a chat.</span>
+            }
+          </div>
+        }
+      </div>
+
+      <footer class="ig-modal-footer">
+        <span>Press <kbd>Esc</kbd> to close</span>
+      </footer>
     </div>
   }
+
+  <div class="sr-only" aria-live="polite">{{ announcement() }}</div>
 </div>

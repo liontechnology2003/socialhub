@@ -1,20 +1,36 @@
-import { CommonModule, DatePipe } from '@angular/common';
-import { Component, computed, effect, inject, signal, viewChild } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { Component, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { catchError, debounceTime, finalize, map, of, switchMap } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
 import { ProfileService } from '../../core/profile.service';
 import { SocialGraphService } from '../../core/social-graph.service';
 import { MessagingService } from '../../core/messaging.service';
 import { MessagingInboxService } from '../../core/messaging-inbox.service';
-import { ConversationSummary, ConversationResponse, MessageItem, MessagePageResponse, PublicProfile } from '../../core/api.models';
-import { finalize } from 'rxjs';
+import {
+  ConversationSummary,
+  MessageItem,
+  MessagePageResponse,
+  PublicProfile,
+} from '../../core/api.models';
 import { Icon } from '../../shared/icon';
 import { getAvatarTone, getInitials, formatRelativeTime } from '../../shared/avatar-utils';
 
+interface ChatMessage extends MessageItem {
+  pending?: boolean;
+  failed?: boolean;
+}
+
+interface ComposeUser {
+  userId: string;
+  displayName: string;
+  username: string;
+}
+
 @Component({
   selector: 'app-messages',
-  imports: [CommonModule, DatePipe, ReactiveFormsModule, RouterLink, RouterOutlet, Icon],
+  imports: [ReactiveFormsModule, RouterLink, Icon],
   templateUrl: './messages.html',
   styleUrl: './messages.scss',
 })
@@ -31,50 +47,132 @@ export class MessagesPage {
   protected readonly avatarTone = getAvatarTone;
   protected readonly formatRelativeTime = formatRelativeTime;
 
-  // State
-  protected readonly selectedConversationId = signal<string | null>(null);
-  protected readonly messages = signal<MessageItem[]>([]);
-  protected readonly loadingMessages = signal(false);
-  protected readonly messagesPage = signal(0);
-  protected readonly messagesHasMore = signal(false);
-  protected readonly activeThreadPollHandle = signal<ReturnType<typeof setInterval> | null>(null);
-  protected readonly composeOpen = signal(false);
-  protected readonly composeSearch = new FormControl('');
-  protected readonly composeUsers = signal<Array<{ userId: string; displayName: string; username: string }>>([]);
-  protected readonly composeLoading = signal(false);
-  protected readonly composeError = signal<string | null>(null);
+  // Template refs
+  private readonly messagesScroller = viewChild<ElementRef<HTMLDivElement>>('messagesScroller');
+  private readonly messagesEnd = viewChild<ElementRef<HTMLDivElement>>('messagesEnd');
+  private readonly composeSearchInput = viewChild<ElementRef<HTMLInputElement>>('composeSearchInput');
 
-  // Computed
+  // Inbox state
   protected readonly conversations = this.inbox.conversations;
   protected readonly unreadTotal = this.inbox.unreadTotal;
   protected readonly loading = this.inbox.loading;
   protected readonly error = this.inbox.error;
+  protected readonly inboxQuery = signal('');
+  protected readonly selectedConversationId = signal<string | null>(null);
 
+  // Per-participant profile cache
+  private readonly profiles = signal<Record<string, PublicProfile>>({});
+  private readonly requestedProfiles = new Set<string>();
+
+  // Thread state
+  protected readonly messages = signal<ChatMessage[]>([]);
+  protected readonly loadingMessages = signal(false);
+  protected readonly messagesError = signal<string | null>(null);
+  protected readonly messagesPage = signal(0);
+  protected readonly messagesHasMore = signal(false);
+  protected readonly announcement = signal('');
+  private pollHandle: ReturnType<typeof setInterval> | null = null;
+  private stickToBottom = true;
+  private suppressAutoScroll = false;
+
+  // Compose state
+  protected readonly composeOpen = signal(false);
+  protected readonly composeSearch = new FormControl('');
+  protected readonly composeQuery = signal('');
+  protected readonly friends = signal<string[]>([]);
+  private friendsLoaded = false;
+  private friendsLoading = false;
+  protected readonly usernameMatch = signal<ComposeUser | null>(null);
+  protected readonly composeLoading = signal(false);
+  protected readonly composeCreating = signal(false);
+  protected readonly composeError = signal<string | null>(null);
+  private lastFocusedElement: HTMLElement | null = null;
+
+  // Computed views
   protected readonly selectedConversation = computed(() => {
     const id = this.selectedConversationId();
     return this.conversations().find((c) => c.id === id) ?? null;
   });
 
-  protected readonly otherParticipant = computed(() => {
-    const conv = this.selectedConversation();
-    if (!conv || !this.auth.currentUser()) return null;
-    const myId = this.auth.currentUser()!.id;
-    const otherId = conv.participantIds.find((pid) => pid !== myId);
-    if (!otherId) return null;
-    return this.conversations()
-      .flatMap((c) => c.participantIds)
-      .find((pid) => pid === otherId);
+  protected readonly filteredConversations = computed(() => {
+    const query = this.inboxQuery().trim().toLowerCase();
+    const list = this.conversations();
+    if (!query) return list;
+    return list.filter((conv) => {
+      const name = this.conversationName(conv).toLowerCase();
+      const preview = conv.lastMessage?.content.toLowerCase() ?? '';
+      return name.includes(query) || preview.includes(query);
+    });
   });
 
-  protected readonly otherParticipantProfile = signal<PublicProfile | null>(null);
-  protected readonly otherParticipantLoading = signal(false);
+  protected readonly composeList = computed<ComposeUser[]>(() => {
+    const query = this.composeQuery().trim().toLowerCase();
+    const friends = this.friends();
+    if (!query) {
+      return friends.map((id) => ({ userId: id, displayName: this.profileName(id), username: '' }));
+    }
+    const local = friends.filter((id) => this.profileName(id).toLowerCase().includes(query));
+    if (local.length > 0) {
+      return local.map((id) => ({ userId: id, displayName: this.profileName(id), username: '' }));
+    }
+    const match = this.usernameMatch();
+    return match ? [match] : [];
+  });
 
   constructor() {
-    // Handle deep link to conversation
-    this.route.paramMap.subscribe((params) => {
-      const convId = params.get('conversationId');
-      if (convId) {
-        this.selectConversation(convId);
+    // Route param is the single source of truth for the open conversation.
+    this.route.paramMap.pipe(takeUntilDestroyed()).subscribe((params) => {
+      const id = params.get('conversationId');
+      if (id) {
+        if (this.selectedConversationId() !== id) {
+          this.activateConversation(id);
+        }
+      } else if (this.selectedConversationId()) {
+        this.deactivateConversation();
+      }
+    });
+
+    // Resolve display profiles for participants of all conversations and friends.
+    effect(() => {
+      const myId = this.auth.currentUser()?.id;
+      if (!myId) return;
+      for (const conv of this.conversations()) {
+        for (const participantId of conv.participantIds) {
+          if (participantId !== myId) this.ensureProfile(participantId);
+        }
+      }
+      for (const friendId of this.friends()) {
+        this.ensureProfile(friendId);
+      }
+    });
+
+    // Debounced username lookup for compose.
+    this.composeSearch
+      .valueChanges.pipe(debounceTime(300), takeUntilDestroyed())
+      .subscribe((value) => {
+        this.composeQuery.set(value ?? '');
+        this.lookupUsername(value ?? '');
+      });
+
+    // Keep the newest message in view unless the user scrolled up to read history.
+    effect(() => {
+      const list = this.messages();
+      const loading = this.loadingMessages();
+      const end = this.messagesEnd();
+      if (loading || !end || list.length === 0) return;
+      if (this.suppressAutoScroll) {
+        this.suppressAutoScroll = false;
+        return;
+      }
+      if (this.stickToBottom) {
+        setTimeout(() => this.scrollToBottom(), 0);
+      }
+    });
+
+    // Focus the compose search when the modal opens.
+    effect(() => {
+      if (this.composeOpen()) {
+        setTimeout(() => this.composeSearchInput()?.nativeElement.focus(), 0);
       }
     });
   }
@@ -83,64 +181,128 @@ export class MessagesPage {
     this.stopThreadPolling();
   }
 
-  // Inbox actions
-  protected selectConversation(conversationId: string): void {
+  // --- Profiles ---------------------------------------------------------------
+
+  private ensureProfile(userId: string): void {
+    if (!userId || this.requestedProfiles.has(userId) || this.profiles()[userId]) return;
+    this.requestedProfiles.add(userId);
+    this.profileService.getPublicProfile(userId).subscribe({
+      next: (profile) => {
+        this.profiles.update((map) => ({ ...map, [userId]: profile }));
+      },
+      error: () => {
+        // Allow a later retry when conversation data refreshes.
+        this.requestedProfiles.delete(userId);
+      },
+    });
+  }
+
+  protected profileName(userId: string): string {
+    const profile = this.profiles()[userId];
+    return profile?.displayName?.trim() || 'User';
+  }
+
+  protected conversationName(conv: ConversationSummary): string {
+    if (conv.type === 'GROUP') {
+      return conv.title || 'Group conversation';
+    }
+    const otherId = this.otherParticipantId(conv);
+    if (!otherId) return conv.title || 'Conversation';
+    const profile = this.profiles()[otherId];
+    if (profile?.displayName?.trim()) return profile.displayName;
+    return 'User';
+  }
+
+  protected otherParticipantId(conv: ConversationSummary): string {
+    const myId = this.auth.currentUser()?.id;
+    if (!myId) return '';
+    return conv.participantIds.find((pid) => pid !== myId) ?? '';
+  }
+
+  // --- Routing / conversation lifecycle --------------------------------------
+
+  protected openConversation(conversationId: string): void {
+    if (this.selectedConversationId() === conversationId) return;
+    void this.router.navigate(['/messages', conversationId]);
+  }
+
+  private activateConversation(conversationId: string): void {
+    this.stopThreadPolling();
     this.selectedConversationId.set(conversationId);
     this.messages.set([]);
+    this.messagesError.set(null);
     this.messagesPage.set(0);
+    this.messagesHasMore.set(false);
+    this.stickToBottom = true;
+    this.suppressAutoScroll = false;
+    this.announcement.set('');
     this.loadMessages(conversationId, 0, true);
     this.startThreadPolling(conversationId);
-    // Update URL without navigation
-    this.router.navigate([], { relativeTo: this.route, queryParams: { conv: conversationId }, queryParamsHandling: 'merge' });
-    // Fetch other participant's profile for display name
-    const conv = this.conversations().find((c) => c.id === conversationId);
-    if (conv && this.auth.currentUser()) {
-      const myId = this.auth.currentUser()!.id;
-      const otherId = conv.participantIds.find((pid) => pid !== myId);
-      if (otherId) {
-        this.otherParticipantLoading.set(true);
-        this.profileService.getPublicProfile(otherId).subscribe({
-          next: (profile) => {
-            this.otherParticipantProfile.set(profile);
-            this.otherParticipantLoading.set(false);
-          },
-          error: () => {
-            this.otherParticipantProfile.set(null);
-            this.otherParticipantLoading.set(false);
-          },
-        });
-      }
-    }
+  }
+
+  private deactivateConversation(): void {
+    this.stopThreadPolling();
+    this.selectedConversationId.set(null);
+    this.messages.set([]);
+    this.messagesError.set(null);
+    this.messagesPage.set(0);
+    this.messagesHasMore.set(false);
   }
 
   protected closeThread(): void {
-    this.selectedConversationId.set(null);
-    this.stopThreadPolling();
-    this.router.navigate([], { relativeTo: this.route, queryParams: { conv: null }, queryParamsHandling: 'merge' });
+    void this.router.navigate(['/messages']);
   }
 
-  // Message loading
+  // --- Message loading --------------------------------------------------------
+
   protected loadMessages(conversationId: string, page: number, reset = false): void {
     this.loadingMessages.set(true);
-    this.messaging.listMessages(conversationId, page, 50).pipe(
-      finalize(() => this.loadingMessages.set(false)),
-    ).subscribe({
-      next: (res: MessagePageResponse) => {
-        const newMessages = [...res.messages].reverse(); // API returns newest first; we want oldest first
-        this.messages.update((current) => (reset ? newMessages : [...newMessages, ...current]));
-        this.messagesPage.set(page);
-        this.messagesHasMore.set(page < res.totalPages - 1);
-        // Mark read when opening thread
-        if (page === 0 && res.messages.length > 0) {
-          const latestMsg = res.messages[0];
-          this.messaging.markRead(conversationId, latestMsg.id).subscribe();
-          // Update local unread count
-          this.inbox.conversations.update((list) =>
-            list.map((c) => (c.id === conversationId ? { ...c, unreadCount: 0 } : c)),
-          );
-        }
-      },
-    });
+    this.messagesError.set(null);
+    const scroller = !reset && page > 0 ? this.messagesScroller()?.nativeElement : null;
+    const previousHeight = scroller?.scrollHeight ?? 0;
+    const previousTop = scroller?.scrollTop ?? 0;
+
+    this.messaging
+      .listMessages(conversationId, page, 50)
+      .pipe(finalize(() => this.loadingMessages.set(false)))
+      .subscribe({
+        next: (res: MessagePageResponse) => {
+          if (this.selectedConversationId() !== conversationId) return;
+          const batch = [...res.messages].reverse() as ChatMessage[];
+          this.messages.update((current) => (reset ? batch : [...batch, ...current]));
+          this.messagesPage.set(page);
+          this.messagesHasMore.set(page < res.totalPages - 1);
+
+          if (!reset && page > 0 && scroller) {
+            this.suppressAutoScroll = true;
+            requestAnimationFrame(() => {
+              const el = this.messagesScroller()?.nativeElement;
+              if (el) {
+                el.scrollTop = previousTop + (el.scrollHeight - previousHeight);
+              }
+              this.suppressAutoScroll = false;
+            });
+          }
+
+          if (reset) {
+            this.stickToBottom = true;
+          }
+
+          if (page === 0 && res.messages.length > 0) {
+            this.markRead(conversationId, res.messages[0].id);
+          }
+        },
+        error: () => {
+          if (this.selectedConversationId() === conversationId) {
+            this.messagesError.set('Could not load messages.');
+          }
+        },
+      });
+  }
+
+  protected reloadMessages(): void {
+    const id = this.selectedConversationId();
+    if (id) this.loadMessages(id, 0, true);
   }
 
   protected loadMoreMessages(): void {
@@ -150,162 +312,159 @@ export class MessagesPage {
     if (convId) this.loadMessages(convId, nextPage, false);
   }
 
-  // Real-time polling for new messages in active thread
+  protected onMessagesScroll(event: Event): void {
+    const el = event.target as HTMLElement;
+    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+    this.stickToBottom = distance < 80;
+  }
+
+  private scrollToBottom(): void {
+    const el = this.messagesScroller()?.nativeElement;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }
+
+  private markRead(conversationId: string, messageId: string): void {
+    this.messaging.markRead(conversationId, messageId).subscribe({ error: () => {} });
+    this.inbox.conversations.update((list) =>
+      list.map((conv) => (conv.id === conversationId ? { ...conv, unreadCount: 0 } : conv)),
+    );
+  }
+
+  // --- Thread polling ---------------------------------------------------------
+
   private startThreadPolling(conversationId: string): void {
     this.stopThreadPolling();
-    const handle = setInterval(() => {
-      const lastMsg = this.messages()[this.messages().length - 1];
-      if (lastMsg) {
-        this.messaging.getMessagesSince(conversationId, lastMsg.createdAt).subscribe({
-          next: (newMessages) => {
-            if (newMessages.length > 0) {
-              this.messages.update((current) => [...current, ...newMessages]);
-              const latest = newMessages[newMessages.length - 1];
-              this.messaging.markRead(conversationId, latest.id).subscribe();
-              // Update inbox unread count
-              this.inbox.conversations.update((list) =>
-                list.map((c) => (c.id === conversationId ? { ...c, unreadCount: 0 } : c)),
-              );
-            }
-          },
-        });
-      }
-    }, 4000);
-    this.activeThreadPollHandle.set(handle);
+    this.pollHandle = setInterval(() => this.pollThread(conversationId), 4000);
   }
 
   private stopThreadPolling(): void {
-    const handle = this.activeThreadPollHandle();
-    if (handle) {
-      clearInterval(handle);
-      this.activeThreadPollHandle.set(null);
+    if (this.pollHandle) {
+      clearInterval(this.pollHandle);
+      this.pollHandle = null;
     }
   }
 
-  // Send message
-  protected sendMessage(content: string): void {
-    const convId = this.selectedConversationId();
-    if (!convId || !content.trim()) return;
-    const optimisticId = `temp-${Date.now()}`;
-    const now = new Date().toISOString();
-    const optimisticMsg: MessageItem = {
-      id: optimisticId,
-      conversationId: convId,
-      senderId: this.auth.currentUser()!.id,
-      content: content.trim(),
-      messageType: 'TEXT',
-      createdAt: now,
-      editedAt: null,
-    };
-    this.messages.update((current) => [...current, optimisticMsg]);
-    this.messaging.sendMessage(convId, { content: content.trim() }).subscribe({
-      next: (serverMsg) => {
-        this.messages.update((current) =>
-          current.map((m) => (m.id === optimisticId ? serverMsg : m)),
-        );
-        // Update conversation list with new last message
-        this.inbox.upsertConversation({
-          ...this.selectedConversation()!,
-          updatedAt: serverMsg.createdAt,
-          lastMessage: { id: serverMsg.id, senderId: serverMsg.senderId, content: serverMsg.content, createdAt: serverMsg.createdAt },
-          unreadCount: 0,
-        });
-      },
-      error: () => {
-        this.messages.update((current) => current.filter((m) => m.id !== optimisticId));
-      },
-    });
-  }
+  private pollThread(conversationId: string): void {
+    if (this.selectedConversationId() !== conversationId) return;
+    const current = this.messages();
+    const lastReal = [...current].reverse().find((m) => !m.pending && !m.failed);
 
-  // Compose new DM
-  protected openCompose(): void {
-    this.composeOpen.set(true);
-    this.searchUsers('');
-  }
-
-  protected closeCompose(): void {
-    this.composeOpen.set(false);
-    this.composeSearch.setValue('');
-    this.composeUsers.set([]);
-    this.composeError.set(null);
-  }
-
-  protected searchUsers(query: string): void {
-    if (!query.trim()) {
-      this.loadFriends();
+    if (!lastReal) {
+      // Conversation may have started empty; look for the first incoming message.
+      this.messaging.listMessages(conversationId, 0, 50).subscribe({
+        next: (res) => {
+          if (this.selectedConversationId() !== conversationId || res.messages.length === 0) return;
+          if (this.messages().some((m) => !m.pending && !m.failed)) return;
+          const batch = [...res.messages].reverse() as ChatMessage[];
+          this.messages.update((existing) => [
+            ...batch,
+            ...existing.filter((m) => m.pending || m.failed),
+          ]);
+          this.stickToBottom = true;
+          this.markRead(conversationId, res.messages[0].id);
+          this.updateInboxPreview(conversationId, res.messages[0]);
+        },
+        error: () => {},
+      });
       return;
     }
-    this.composeLoading.set(true);
-    this.composeError.set(null);
-    this.auth.resolveUsernameToUuid(query.trim()).subscribe({
-      next: (userId) => {
-        this.profileService.getPublicProfile(userId).subscribe({
-          next: (profile) => {
-            this.composeUsers.set([{ userId, displayName: profile.displayName, username: profile.displayName }]);
-            this.composeLoading.set(false);
-          },
-          error: () => {
-            this.composeUsers.set([{ userId, displayName: userId, username: userId }]);
-            this.composeLoading.set(false);
-          },
-        });
+
+    this.messaging.getMessagesSince(conversationId, lastReal.createdAt).subscribe({
+      next: (incoming) => {
+        if (this.selectedConversationId() !== conversationId || incoming.length === 0) return;
+        const known = new Set(this.messages().map((m) => m.id));
+        const fresh = incoming.filter((m) => !known.has(m.id));
+        if (fresh.length === 0) return;
+        this.messages.update((list) => [...list, ...fresh]);
+        const latest = fresh[fresh.length - 1];
+        this.markRead(conversationId, latest.id);
+        this.updateInboxPreview(conversationId, latest);
+        if (latest.senderId !== this.auth.currentUser()?.id) {
+          const conv = this.selectedConversation();
+          this.announcement.set(
+            `New message from ${conv ? this.conversationName(conv) : 'someone'}`,
+          );
+        }
       },
-      error: () => {
-        this.loadFriends();
-        this.composeLoading.set(false);
-      },
+      error: () => {},
     });
   }
 
-  private loadFriends(): void {
-    this.social.listFriends().subscribe({
-      next: (res) => {
-        this.composeUsers.set(
-          res.items.map((f) => ({ userId: f.userId, displayName: f.userId, username: f.userId })),
+  private updateInboxPreview(conversationId: string, message: MessageItem): void {
+    const conv = this.conversations().find((c) => c.id === conversationId);
+    if (!conv) return;
+    this.inbox.upsertConversation({
+      ...conv,
+      updatedAt: message.createdAt,
+      lastMessage: {
+        id: message.id,
+        senderId: message.senderId,
+        content: message.content,
+        createdAt: message.createdAt,
+      },
+      unreadCount: 0,
+    });
+  }
+
+  // --- Sending ----------------------------------------------------------------
+
+  protected sendMessage(content: string): void {
+    const convId = this.selectedConversationId();
+    const trimmed = content.trim();
+    const user = this.auth.currentUser();
+    if (!convId || !trimmed || !user) return;
+
+    const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const optimistic: ChatMessage = {
+      id: tempId,
+      conversationId: convId,
+      senderId: user.id,
+      content: trimmed,
+      messageType: 'TEXT',
+      createdAt: new Date().toISOString(),
+      editedAt: null,
+      pending: true,
+    };
+    this.messages.update((list) => [...list, optimistic]);
+    this.stickToBottom = true;
+
+    this.messaging.sendMessage(convId, { content: trimmed }).subscribe({
+      next: (serverMsg) => {
+        this.messages.update((list) => {
+          const withoutDuplicate = list.filter((m) => m.id !== serverMsg.id);
+          return withoutDuplicate.map((m) =>
+            m.id === tempId ? { ...serverMsg, pending: false, failed: false } : m,
+          );
+        });
+        this.updateInboxPreview(convId, serverMsg);
+      },
+      error: () => {
+        this.messages.update((list) =>
+          list.map((m) => (m.id === tempId ? { ...m, pending: false, failed: true } : m)),
         );
-        // Enrich with display names
-        res.items.forEach((f) => {
-          this.profileService.getPublicProfile(f.userId).subscribe({
-            next: (p) => {
-              this.composeUsers.update((list) =>
-                list.map((u) => (u.userId === f.userId ? { ...u, displayName: p.displayName, username: p.displayName } : u)),
-              );
-            },
-          });
-        });
-      },
-      error: () => this.composeUsers.set([]),
-    });
-  }
-
-  protected startConversation(userId: string): void {
-    this.messaging.createConversation({ otherUserId: userId }).subscribe({
-      next: (conv) => {
-        this.closeCompose();
-        this.selectConversation(conv.id);
-      },
-      error: () => {
-        this.composeError.set('Could not start conversation. Please try again.');
       },
     });
   }
 
-  // Message grouping helpers
-  protected isSameSender(i: number): boolean {
-    if (i === 0) return false;
-    return this.messages()[i]?.senderId === this.messages()[i - 1]?.senderId;
+  protected retryMessage(message: ChatMessage): void {
+    if (!message.failed) return;
+    this.messages.update((list) => list.filter((m) => m.id !== message.id));
+    this.sendMessage(message.content);
   }
 
-  protected isNewDay(i: number): boolean {
-    if (i === 0) return true;
-    const prev = new Date(this.messages()[i - 1].createdAt);
-    const curr = new Date(this.messages()[i].createdAt);
-    return prev.toDateString() !== curr.toDateString();
+  // --- Composer ---------------------------------------------------------------
+
+  protected autoGrow(el: HTMLTextAreaElement): void {
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
   }
 
   protected onKeydownEnter(event: Event, composer: HTMLTextAreaElement): void {
     const kb = event as KeyboardEvent;
-    if (!kb.shiftKey && composer.value.trim()) {
+    if (kb.isComposing) return;
+    if (!kb.shiftKey) {
       kb.preventDefault();
       this.onSubmitMessage(composer);
     }
@@ -313,10 +472,208 @@ export class MessagesPage {
 
   protected onSubmitMessage(composer: HTMLTextAreaElement): void {
     const content = composer.value.trim();
-    if (content) {
-      this.sendMessage(content);
-      composer.value = '';
+    if (!content) return;
+    composer.value = '';
+    this.autoGrow(composer);
+    this.sendMessage(content);
+  }
+
+  // --- Inbox filtering --------------------------------------------------------
+
+  protected onInboxSearch(event: Event): void {
+    this.inboxQuery.set((event.target as HTMLInputElement).value);
+  }
+
+  protected clearInboxSearch(): void {
+    this.inboxQuery.set('');
+  }
+
+  // --- Compose modal ----------------------------------------------------------
+
+  protected openCompose(): void {
+    this.lastFocusedElement =
+      typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null;
+    this.composeOpen.set(true);
+    this.composeError.set(null);
+    this.composeCreating.set(false);
+    this.composeQuery.set('');
+    this.usernameMatch.set(null);
+    this.composeSearch.setValue('', { emitEvent: false });
+    this.loadFriends();
+  }
+
+  protected closeCompose(): void {
+    if (!this.composeOpen()) return;
+    this.composeOpen.set(false);
+    this.composeError.set(null);
+    this.composeQuery.set('');
+    this.usernameMatch.set(null);
+    this.composeLoading.set(false);
+    this.composeSearch.setValue('', { emitEvent: false });
+    const target = this.lastFocusedElement;
+    this.lastFocusedElement = null;
+    if (target && typeof target.focus === 'function') {
+      setTimeout(() => target.focus(), 0);
     }
+  }
+
+  protected onComposeInput(): void {
+    this.composeQuery.set(this.composeSearch.value ?? '');
+    this.usernameMatch.set(null);
+  }
+
+  private loadFriends(): void {
+    if (this.friendsLoaded || this.friendsLoading) return;
+    this.friendsLoading = true;
+    this.social.listFriends().subscribe({
+      next: (res) => {
+        const ids = res.items.map((f) => f.userId);
+        this.friends.set(ids);
+        this.friendsLoaded = true;
+        this.friendsLoading = false;
+        for (const id of ids) this.ensureProfile(id);
+      },
+      error: () => {
+        this.friendsLoading = false;
+      },
+    });
+  }
+
+  private lookupUsername(raw: string): void {
+    const query = raw.trim().replace(/^@/, '');
+    this.composeError.set(null);
+    if (query.length < 2) {
+      this.usernameMatch.set(null);
+      this.composeLoading.set(false);
+      return;
+    }
+    const lower = query.toLowerCase();
+    const hasLocalMatch = this.friends().some((id) =>
+      this.profileName(id).toLowerCase().includes(lower),
+    );
+    if (hasLocalMatch) {
+      this.usernameMatch.set(null);
+      this.composeLoading.set(false);
+      return;
+    }
+
+    this.composeLoading.set(true);
+    this.auth
+      .resolveUsernameToUuid(query)
+      .pipe(
+        switchMap((userId) =>
+          this.profileService.getPublicProfile(userId).pipe(
+            map((profile) => ({
+              userId,
+              displayName: profile.displayName?.trim() || query,
+              username: query,
+            })),
+            catchError(() => of({ userId, displayName: query, username: query })),
+          ),
+        ),
+        catchError(() => of(null)),
+        finalize(() => {
+          if (this.composeQuery().trim().replace(/^@/, '').toLowerCase() === lower) {
+            this.composeLoading.set(false);
+          }
+        }),
+      )
+      .subscribe((match) => {
+        if (this.composeQuery().trim().replace(/^@/, '').toLowerCase() !== lower) return;
+        this.usernameMatch.set(match);
+        if (match) this.ensureProfile(match.userId);
+      });
+  }
+
+  protected startConversation(userId: string): void {
+    if (this.composeCreating()) return;
+    this.composeCreating.set(true);
+    this.composeError.set(null);
+    this.messaging.createConversation({ otherUserId: userId }).subscribe({
+      next: (conv) => {
+        this.inbox.upsertConversation({
+          id: conv.id,
+          type: conv.type,
+          title: conv.title,
+          updatedAt: conv.updatedAt,
+          participantIds: conv.participantIds,
+          lastMessage: null,
+          unreadCount: 0,
+        });
+        this.composeCreating.set(false);
+        this.closeCompose();
+        void this.router.navigate(['/messages', conv.id]);
+      },
+      error: () => {
+        this.composeCreating.set(false);
+        this.composeError.set('Could not start conversation. Please try again.');
+      },
+    });
+  }
+
+  protected onModalKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      this.closeCompose();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const dialog = event.currentTarget as HTMLElement | null;
+    if (!dialog) return;
+    const focusable = Array.from(
+      dialog.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), input:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])',
+      ),
+    );
+    if (focusable.length === 0) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const active = document.activeElement;
+    if (event.shiftKey) {
+      if (active === first || !dialog.contains(active)) {
+        event.preventDefault();
+        last.focus();
+      }
+    } else if (active === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  // --- Message rendering helpers ---------------------------------------------
+
+  protected isOwnMessage(message: MessageItem): boolean {
+    return message.senderId === this.auth.currentUser()?.id;
+  }
+
+  protected isNewDay(index: number): boolean {
+    if (index <= 0) return true;
+    const list = this.messages();
+    const prev = list[index - 1];
+    const curr = list[index];
+    if (!prev || !curr) return false;
+    return new Date(prev.createdAt).toDateString() !== new Date(curr.createdAt).toDateString();
+  }
+
+  protected isSameSender(index: number): boolean {
+    if (index <= 0) return false;
+    const list = this.messages();
+    const prev = list[index - 1];
+    const curr = list[index];
+    if (!prev || !curr) return false;
+    if (this.isNewDay(index)) return false;
+    return prev.senderId === curr.senderId;
+  }
+
+  protected isGroupEnd(index: number): boolean {
+    const list = this.messages();
+    const curr = list[index];
+    const next = list[index + 1];
+    if (!curr) return false;
+    if (!next) return true;
+    if (next.senderId !== curr.senderId) return true;
+    return this.isNewDay(index + 1);
   }
 
   protected formatTime(iso: string): string {
@@ -333,18 +690,5 @@ export class MessagesPage {
     if (date.toDateString() === today.toDateString()) return 'Today';
     if (date.toDateString() === yesterday.toDateString()) return 'Yesterday';
     return date.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
-  }
-
-  protected otherParticipantName(conv: ConversationSummary): string {
-    const profile = this.otherParticipantProfile();
-    if (profile) return profile.displayName;
-    const otherId = this.otherParticipant();
-    return otherId ?? 'Unknown';
-  }
-
-  protected otherParticipantId(conv: ConversationSummary): string {
-    const myId = this.auth.currentUser()?.id;
-    if (!myId) return '';
-    return conv.participantIds.find((pid) => pid !== myId) ?? '';
   }
 }
