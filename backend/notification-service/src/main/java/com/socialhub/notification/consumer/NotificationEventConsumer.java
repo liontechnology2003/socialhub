@@ -53,12 +53,14 @@ public class NotificationEventConsumer {
 
         switch (eventType) {
             case "UserRegistered" -> onUserRegistered(payload, occurredAt);
-            case "FriendRequestSent" -> onFriendRequestSent(payload, occurredAt);
+            case "FriendRequestCreated" -> onFriendRequestSent(payload, occurredAt);
             case "FriendshipEstablished" -> onFriendshipEstablished(payload, occurredAt);
             case "FollowAccepted" -> onFollowAccepted(payload, occurredAt);
             case "PostPublished" -> onPostPublished(payload, occurredAt);
             case "StoryPublished" -> onStoryPublished(payload, occurredAt);
             case "MessageSent" -> onMessageSent(payload, occurredAt);
+            case "PostLiked" -> onPostLiked(payload, occurredAt);
+            case "CommentCreated" -> onCommentCreated(payload, occurredAt);
             default -> log.debug("Ignoring unhandled notification event type {}", eventType);
         }
     }
@@ -77,17 +79,17 @@ public class NotificationEventConsumer {
     }
 
     private void onFriendRequestSent(JsonNode payload, Instant occurredAt) {
-        UUID fromUserId = UUID.fromString(requiredText(payload, "fromUserId"));
-        UUID toUserId = UUID.fromString(requiredText(payload, "toUserId"));
-        String fromName = resolveDisplayName(fromUserId);
+        UUID senderId = UUID.fromString(requiredText(payload, "senderId"));
+        UUID recipientId = UUID.fromString(requiredText(payload, "recipientId"));
+        String senderName = resolveDisplayName(senderId);
         notificationService.create(
-                toUserId,
+                recipientId,
                 NotificationType.FRIEND_REQUEST,
-                fromName + " sent you a friend request",
-                fromName + " would like to connect with you on SocialHub.",
+                senderName + " sent you a friend request",
+                senderName + " would like to connect with you on SocialHub.",
                 "USER",
-                fromUserId);
-        log.info("Created friend request notification for user {} from {}", toUserId, fromUserId);
+                senderId);
+        log.info("Created friend request notification for user {} from {}", recipientId, senderId);
     }
 
     private void onFriendshipEstablished(JsonNode payload, Instant occurredAt) {
@@ -167,6 +169,47 @@ public class NotificationEventConsumer {
                 "CONVERSATION",
                 conversationId);
         log.info("Created message notification for user {} from {} in conversation {}", recipientId, senderId, conversationId);
+    }
+
+    private void onPostLiked(JsonNode payload, Instant occurredAt) {
+        UUID postId = UUID.fromString(requiredText(payload, "postId"));
+        UUID likerId = UUID.fromString(requiredText(payload, "userId"));
+        UUID postAuthorId = UUID.fromString(requiredText(payload, "postAuthorId"));
+        String reactionType = requiredText(payload, "reactionType");
+        if (postAuthorId.equals(likerId)) {
+            log.debug("Skipping like notification for own post: postId={}, likerId={}", postId, likerId);
+            return;
+        }
+        String likerName = resolveDisplayName(likerId);
+        String reactionLabel = reactionType.equals("LIKE") ? "liked" : "reacted to";
+        notificationService.create(
+                postAuthorId,
+                NotificationType.LIKE,
+                likerName + " " + reactionLabel + " your post",
+                likerName + " " + reactionLabel + " your post.",
+                "POST",
+                postId);
+        log.info("Created like notification for user {} from {}", postAuthorId, likerId);
+    }
+
+    private void onCommentCreated(JsonNode payload, Instant occurredAt) {
+        UUID commentId = UUID.fromString(requiredText(payload, "commentId"));
+        UUID postId = UUID.fromString(requiredText(payload, "postId"));
+        UUID commenterId = UUID.fromString(requiredText(payload, "authorId"));
+        UUID postAuthorId = UUID.fromString(requiredText(payload, "postAuthorId"));
+        if (postAuthorId.equals(commenterId)) {
+            log.debug("Skipping comment notification for own post: postId={}, commenterId={}", postId, commenterId);
+            return;
+        }
+        String commenterName = resolveDisplayName(commenterId);
+        notificationService.create(
+                postAuthorId,
+                NotificationType.COMMENT,
+                commenterName + " commented on your post",
+                commenterName + " commented on your post.",
+                "POST",
+                postId);
+        log.info("Created comment notification for user {} from {}", postAuthorId, commenterId);
     }
 
     private String resolveDisplayName(UUID userId) {

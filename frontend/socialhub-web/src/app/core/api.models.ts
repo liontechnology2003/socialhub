@@ -333,3 +333,56 @@ export interface ApiErrorBody {
   correlationId?: string;
   details?: Record<string, string> | string[];
 }
+
+// --- Notifications --------------------------------------------------------------
+export type NotificationType =
+  | 'SYSTEM'
+  | 'FRIEND_REQUEST'
+  | 'FOLLOW'
+  | 'LIKE'
+  | 'COMMENT'
+  | 'MENTION'
+  | 'STORY'
+  | 'MESSAGE'
+  | 'WELCOME';
+
+export interface Notification {
+  id: string;
+  type: NotificationType;
+  title: string;
+  content: string;
+  relatedEntityType: string | null;
+  relatedEntityId: string | null;
+  read: boolean;
+  createdAt: string;
+  readAt: string | null;
+}
+
+export interface NotificationPageResponse {
+  content: Notification[];
+  empty: boolean;
+  first: boolean;
+  last: boolean;
+  number: number;
+  numberOfElements: number;
+  pageable: {
+    offset: number;
+    pageNumber: number;
+    pageSize: number;
+    paged: boolean;
+    sort: { empty: boolean; sorted: boolean; unsorted: boolean };
+    unpaged: boolean;
+  };
+  size: number;
+  sort: { empty: boolean; sorted: boolean; unsorted: boolean };
+  totalElements: number;
+  totalPages: number;
+}
+
+export interface UnreadCount {
+  count: number;
+}
+
+export interface MarkReadRequest {
+  read: boolean;
+}

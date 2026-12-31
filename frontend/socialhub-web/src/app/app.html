@@ -18,6 +18,10 @@
           <app-icon name="message" [size]="24" />
           <span>Messages</span>
         </a>
+        <a routerLink="/notifications" routerLinkActive="active" class="ig-nav-has-badge" [attr.data-badge]="notifications.unreadCount()">
+          <app-icon name="bell" [size]="24" />
+          <span>Notifications</span>
+        </a>
         <a routerLink="/posts/new" routerLinkActive="active">
           <app-icon name="plus" [size]="24" />
           <span>Create</span>
@@ -83,6 +87,9 @@
       </a>
       <a routerLink="/messages" routerLinkActive="active" class="ig-nav-has-badge" [attr.data-badge]="inbox.unreadTotal()" aria-label="Messages">
         <app-icon name="message" [size]="24" />
+      </a>
+      <a routerLink="/notifications" routerLinkActive="active" class="ig-nav-has-badge" [attr.data-badge]="notifications.unreadCount()" aria-label="Notifications">
+        <app-icon name="bell" [size]="24" />
       </a>
       <a routerLink="/profile" routerLinkActive="active" aria-label="Profile">
         @if (auth.currentUser(); as user) {

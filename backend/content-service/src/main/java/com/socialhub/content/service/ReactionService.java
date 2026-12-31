@@ -1,5 +1,6 @@
 package com.socialhub.content.service;
 
+import com.socialhub.content.domain.Post;
 import com.socialhub.content.domain.Reaction;
 import com.socialhub.content.domain.ReactionType;
 import com.socialhub.content.repository.ReactionRepository;
@@ -51,10 +52,13 @@ public class ReactionService {
             changed = true;
         }
         if (created || changed) {
+            Post post = postAccessService.requireAccessible(userId, postId).post();
+            UUID postAuthorId = post.getAuthorId();
             Map<String, Object> payload = new LinkedHashMap<>();
             payload.put("postId", postId);
             payload.put("userId", userId);
             payload.put("reactionType", type.name());
+            payload.put("postAuthorId", postAuthorId);
             outboxService.enqueue("PostLiked", postId, payload);
         }
         return toResponse(postId, userId, type);

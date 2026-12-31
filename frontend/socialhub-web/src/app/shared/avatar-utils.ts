@@ -52,3 +52,30 @@ export function formatRelativeTime(iso: string): string {
   if (diffDays < 7) return `${diffDays}d`;
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
+
+import type { IconName } from './icon';
+
+/** Maps a notification type to an icon name for the UI. */
+export function getNotificationIcon(type: string): IconName {
+  switch (type) {
+    case 'FRIEND_REQUEST':
+      return 'user-plus';
+    case 'FOLLOW':
+      return 'user-check';
+    case 'LIKE':
+      return 'heart';
+    case 'COMMENT':
+      return 'comment';
+    case 'MENTION':
+      return 'bell';
+    case 'STORY':
+      return 'image';
+    case 'MESSAGE':
+      return 'message';
+    case 'WELCOME':
+      return 'sparkles';
+    case 'SYSTEM':
+    default:
+      return 'bell';
+  }
+}

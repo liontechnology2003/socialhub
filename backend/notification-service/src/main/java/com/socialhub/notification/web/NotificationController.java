@@ -25,7 +25,7 @@ public class NotificationController {
 
     @GetMapping
     public org.springframework.data.domain.Page<NotificationResponse> list(
-            @PageableDefault(size = 20, sort = "createdAt,desc") Pageable pageable) {
+            @PageableDefault(size = 20, sort = "createdAt", direction = org.springframework.data.domain.Sort.Direction.DESC) Pageable pageable) {
         UUID userId = CurrentUser.requireId();
         return service.listForUser(userId, pageable).map(NotificationResponse::from);
     }

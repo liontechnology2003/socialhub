@@ -58,12 +58,14 @@ public class CommentService {
         Instant now = Instant.now();
         Comment comment = commentRepository.save(new Comment(
                 UUID.randomUUID(), postId, authorId, request.parentCommentId(), body, now));
+        UUID postAuthorId = post.getAuthorId();
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("commentId", comment.getId());
         payload.put("postId", postId);
         payload.put("authorId", authorId);
         payload.put("parentCommentId", comment.getParentCommentId());
         payload.put("createdAt", now);
+        payload.put("postAuthorId", postAuthorId);
         outboxService.enqueue("CommentCreated", comment.getId(), payload);
         return PostService.toComment(comment, authorId);
     }

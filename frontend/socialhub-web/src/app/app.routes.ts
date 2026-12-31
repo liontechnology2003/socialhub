@@ -86,6 +86,13 @@ export const routes: Routes = [
     loadComponent: () => import('./features/messages/messages').then((module) => module.MessagesPage),
   },
   {
+    path: 'notifications',
+    title: 'Notifications · SocialHub',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/notifications/notifications').then((module) => module.NotificationsPage),
+  },
+  {
     path: '**',
     redirectTo: '',
   },

@@ -1,0 +1,89 @@
+<div class="ig-notifications">
+  <header class="ig-notifications-header">
+    <h1>Notifications</h1>
+    @if (unreadCount() > 0) {
+      <button type="button" class="btn btn-secondary btn-sm" (click)="markAllRead()">
+        Mark all read
+      </button>
+    }
+  </header>
+
+  @if (loading() && list().length === 0) {
+    <div class="ig-notifications-skeleton" aria-label="Loading notifications">
+      @for (i of [1, 2, 3, 4, 5]; track i) {
+        <div class="ig-skeleton-row ig-notification-skeleton">
+          <div class="skeleton ig-skeleton-avatar"></div>
+          <div class="ig-skeleton-lines">
+            <div class="skeleton ig-skeleton-line long"></div>
+            <div class="skeleton ig-skeleton-line short"></div>
+          </div>
+        </div>
+      }
+    </div>
+  } @else if (error(); as err) {
+    <div class="ig-notifications-state" role="alert">
+      <app-icon name="alert-circle" [size]="36" />
+      <h3>Couldn't load notifications</h3>
+      <p>{{ err }}</p>
+      <button type="button" class="btn btn-secondary btn-sm" (click)="loadPage(0)">Retry</button>
+    </div>
+  } @else if (list().length === 0) {
+    <div class="ig-notifications-state">
+      <span class="ig-state-icon"><app-icon name="bell" [size]="30" /></span>
+      <h3>No notifications yet</h3>
+      <p>When you get notifications, they'll show up here.</p>
+    </div>
+  } @else {
+    <ul class="ig-notifications-list" role="list">
+      @for (notification of list(); track notification.id; let i = $index) {
+        <li>
+          <button
+            type="button"
+            class="ig-notification-row"
+            [class]="getNotificationClass(notification.type)"
+            [class.unread]="!notification.read"
+            (click)="onNotificationClick(notification)"
+          >
+            <span
+              class="ig-avatar ig-notification-avatar"
+              [style.background]="avatarTone(notification.relatedEntityId || notification.id).bg"
+              [style.color]="avatarTone(notification.relatedEntityId || notification.id).fg"
+            >
+              <app-icon [name]="getNotificationIcon(notification.type)" [size]="20" />
+            </span>
+            <div class="ig-notification-content">
+              <div class="ig-notification-header-row">
+                <strong class="ig-notification-title">{{ notification.title }}</strong>
+                <time class="ig-notification-time" [attr.datetime]="notification.createdAt">
+                  {{ formatRelativeTime(notification.createdAt) }}
+                </time>
+              </div>
+              <p class="ig-notification-body">{{ notification.content }}</p>
+            </div>
+            @if (!notification.read) {
+              <span class="ig-notification-dot" aria-label="Unread"></span>
+            }
+          </button>
+        </li>
+      }
+    </ul>
+
+    @if (hasMore()) {
+      <div class="ig-notifications-load-more">
+        <button
+          type="button"
+          class="btn btn-secondary"
+          (click)="loadMore()"
+          [disabled]="loadingMore()"
+        >
+          @if (loadingMore()) {
+            <span class="spinner" aria-hidden="true"></span>
+            Loading…
+          } @else {
+            Load earlier notifications
+          }
+        </button>
+      </div>
+    }
+  }
+</div>

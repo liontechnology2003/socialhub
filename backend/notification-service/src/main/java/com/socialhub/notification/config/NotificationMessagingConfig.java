@@ -20,12 +20,14 @@ public class NotificationMessagingConfig {
     private static final java.util.List<String> ROUTING_KEYS =
             java.util.List.of(
                     "UserRegistered",
-                    "FriendRequestSent",
+                    "FriendRequestCreated",
                     "FriendshipEstablished",
                     "FollowAccepted",
                     "PostPublished",
                     "StoryPublished",
-                    "MessageSent");
+                    "MessageSent",
+                    "PostLiked",
+                    "CommentCreated");
 
     @Bean
     public Declarables notificationMessagingDeclarables() {
