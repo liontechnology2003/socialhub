@@ -228,5 +228,53 @@ public class AuthService {
         return UserSummary.from(user);
     }
 
+    @Transactional
+    public SessionResult changePassword(UUID userId, String currentPassword, String newPassword) {
+        AuthUser user = userRepository
+                .findById(userId)
+                .orElseThrow(() -> new ApiException(
+                        HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
+
+        if (!passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
+            throw new ApiException(
+                    HttpStatus.UNAUTHORIZED, "INVALID_CURRENT_PASSWORD", "Current password is incorrect.");
+        }
+
+        user.setPasswordHash(passwordEncoder.encode(newPassword));
+        userRepository.saveAndFlush(user);
+
+        // Revoke all refresh sessions for security - force re-login on all devices
+        refreshSessionRepository.revokeAllByUserId(userId, Instant.now());
+
+        // Issue new session for current device
+        return issueSession(user);
+    }
+
+    @Transactional
+    public UserSummary changeEmail(UUID userId, String currentPassword, String newEmail) {
+        String normalizedEmail = newEmail.trim().toLowerCase(Locale.ROOT);
+
+        if (userRepository.existsByNormalizedEmailAndIdNot(normalizedEmail, userId)) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT, "EMAIL_TAKEN", "An account with this email already exists.");
+        }
+
+        AuthUser user = userRepository
+                .findById(userId)
+                .orElseThrow(() -> new ApiException(
+                        HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
+
+        if (!passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
+            throw new ApiException(
+                    HttpStatus.UNAUTHORIZED, "INVALID_CURRENT_PASSWORD", "Current password is incorrect.");
+        }
+
+        user.setEmail(newEmail);
+        user.setNormalizedEmail(normalizedEmail);
+        userRepository.saveAndFlush(user);
+
+        return UserSummary.from(user);
+    }
+
     public record SessionResult(AuthResponse response, String refreshToken, Duration refreshTtl) {}
 }

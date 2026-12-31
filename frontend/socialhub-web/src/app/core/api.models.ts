@@ -51,6 +51,7 @@ export interface MyProfile {
   createdAt: string;
   updatedAt: string;
   username: string;
+  email: string;
 }
 
 export interface UpdateProfileRequest {

@@ -10,6 +10,8 @@ public interface AuthUserRepository extends JpaRepository<AuthUser, UUID> {
 
     boolean existsByNormalizedEmail(String normalizedEmail);
 
+    boolean existsByNormalizedEmailAndIdNot(String normalizedEmail, UUID id);
+
     boolean existsByNormalizedUsername(String normalizedUsername);
 
     boolean existsByNormalizedUsernameAndIdNot(String normalizedUsername, UUID id);

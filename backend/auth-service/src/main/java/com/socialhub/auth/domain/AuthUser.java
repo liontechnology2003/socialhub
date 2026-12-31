@@ -108,4 +108,20 @@ public class AuthUser {
         this.normalizedUsername = username.toLowerCase(java.util.Locale.ROOT);
         this.updatedAt = java.time.Instant.now();
     }
+
+    public void setEmail(String email) {
+        this.email = email;
+        this.normalizedEmail = email.toLowerCase(java.util.Locale.ROOT);
+        this.updatedAt = java.time.Instant.now();
+    }
+
+    public void setNormalizedEmail(String normalizedEmail) {
+        this.normalizedEmail = normalizedEmail;
+        this.updatedAt = java.time.Instant.now();
+    }
+
+    public void setPasswordHash(String passwordHash) {
+        this.passwordHash = passwordHash;
+        this.updatedAt = java.time.Instant.now();
+    }
 }

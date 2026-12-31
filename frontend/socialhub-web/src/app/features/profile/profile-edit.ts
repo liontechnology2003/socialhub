@@ -18,6 +18,7 @@ import { Icon } from '../../shared/icon';
 export class ProfileEditPage {
   private readonly fb = inject(FormBuilder);
   private readonly profileService = inject(ProfileService);
+  private readonly authService = inject(AuthService);
   protected readonly auth = inject(AuthService);
 
   protected readonly initials = getInitials;
@@ -39,6 +40,20 @@ export class ProfileEditPage {
     username: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(30), Validators.pattern('^[a-zA-Z0-9_]+$')]],
   });
 
+  // Password form
+  protected readonly passwordForm = this.fb.nonNullable.group({
+    currentPassword: ['', [Validators.required]],
+    newPassword: ['', [Validators.required, Validators.minLength(8), Validators.maxLength(128)]],
+    confirmPassword: ['', [Validators.required]],
+  });
+
+  // Email form
+  protected readonly emailForm = this.fb.nonNullable.group({
+    currentPassword: ['', [Validators.required]],
+    newEmail: ['', [Validators.required, Validators.email, Validators.maxLength(320)]],
+    confirmEmail: ['', [Validators.required]],
+  });
+
   protected readonly displayNameValue = toSignal(this.form.controls.displayName.valueChanges, {
     initialValue: '',
   });
@@ -51,6 +66,11 @@ export class ProfileEditPage {
   protected readonly usernameChecking = signal(false);
   protected readonly usernameAvailable = signal<boolean | null>(null);
   protected readonly usernameMessage = signal('');
+
+  // Email availability check
+  protected readonly emailChecking = signal(false);
+  protected readonly emailAvailable = signal<boolean | null>(null);
+  protected readonly emailMessage = signal('');
 
   protected readonly previewName = computed(() => {
     const raw = this.displayNameValue().trim();
@@ -105,6 +125,42 @@ export class ProfileEditPage {
       } else {
         this.usernameAvailable.set(false);
         this.usernameMessage.set('Username taken');
+      }
+    });
+
+    // Debounced email availability check
+    this.emailForm.controls.newEmail.valueChanges.pipe(
+      debounceTime(400),
+      distinctUntilChanged(),
+      switchMap((value) => {
+        const v = value?.trim() ?? '';
+        if (v.length === 0 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) {
+          this.emailAvailable.set(null);
+          this.emailMessage.set('');
+          return of(null);
+        }
+        const current = this.auth.currentUser()?.email;
+        if (v.toLowerCase() === current?.toLowerCase()) {
+          this.emailAvailable.set(null);
+          this.emailMessage.set('Current email');
+          return of(null);
+        }
+        this.emailChecking.set(true);
+        this.emailMessage.set('Checking…');
+        return this.profileService.getPublicProfileByUsername(v).pipe(
+          switchMap(() => of(false)),
+          catchError(() => of(true)),
+        );
+      }),
+    ).subscribe((available) => {
+      this.emailChecking.set(false);
+      if (available === null) return;
+      if (available) {
+        this.emailAvailable.set(true);
+        this.emailMessage.set('Email available');
+      } else {
+        this.emailAvailable.set(false);
+        this.emailMessage.set('Email already in use');
       }
     });
   }
@@ -169,6 +225,69 @@ export class ProfileEditPage {
           this.success.set('Username updated. Your new handle is @' + profile.username);
         },
         error: (err) => this.error.set(apiErrorMessage(err, 'Unable to update username.')),
+      });
+  }
+
+  protected savePassword(): void {
+    if (this.saving()) return;
+    const raw = this.passwordForm.getRawValue();
+    if (raw.newPassword !== raw.confirmPassword) {
+      this.passwordForm.controls.confirmPassword.setErrors({ mismatch: true });
+    }
+    if (this.passwordForm.invalid) {
+      this.passwordForm.markAllAsTouched();
+      return;
+    }
+    this.saving.set(true);
+    this.error.set(null);
+    this.success.set(null);
+    this.profileService
+      .changePassword(raw.currentPassword, raw.newPassword)
+      .pipe(finalize(() => this.saving.set(false)))
+      .subscribe({
+        next: (response) => {
+          this.passwordForm.reset({ currentPassword: '', newPassword: '', confirmPassword: '' });
+          this.authService.setSessionPublic(response);
+          this.success.set('Password updated. You have been logged in with the new password.');
+        },
+        error: (err) => this.error.set(apiErrorMessage(err, 'Unable to update password.')),
+      });
+  }
+
+  protected saveEmail(): void {
+    if (this.saving()) return;
+    const raw = this.emailForm.getRawValue();
+    if (raw.newEmail !== raw.confirmEmail) {
+      this.emailForm.controls.confirmEmail.setErrors({ mismatch: true });
+    }
+    if (this.emailForm.invalid) {
+      this.emailForm.markAllAsTouched();
+      return;
+    }
+    if (this.emailAvailable() === false) {
+      this.error.set('Email is already in use.');
+      return;
+    }
+    const current = this.auth.currentUser()?.email;
+    if (raw.newEmail.toLowerCase() === current?.toLowerCase()) {
+      this.error.set('This is already your email.');
+      return;
+    }
+    this.saving.set(true);
+    this.error.set(null);
+    this.success.set(null);
+    this.profileService
+      .changeEmail(raw.currentPassword, raw.newEmail)
+      .pipe(finalize(() => this.saving.set(false)))
+      .subscribe({
+        next: (profile) => {
+          this.emailForm.reset({ currentPassword: '', newEmail: '', confirmEmail: '' });
+          this.emailAvailable.set(null);
+          this.emailMessage.set('');
+          this.authService.setUser({ ...profile, id: profile.userId, status: 'ACTIVE', createdAt: '', email: profile.email });
+          this.success.set('Email updated to ' + profile.email);
+        },
+        error: (err) => this.error.set(apiErrorMessage(err, 'Unable to update email.')),
       });
   }
 }

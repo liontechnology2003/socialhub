@@ -81,6 +81,16 @@ export class AuthService {
     this.user.set(response.user);
   }
 
+  /** Updates the user profile (e.g., after email change). */
+  setUser(user: UserSummary): void {
+    this.user.set(user);
+  }
+
+  /** Sets a new session (e.g., after password change). */
+  setSessionPublic(response: AuthResponse): void {
+    this.setSession(response);
+  }
+
   private clearSession(): void {
     this.accessToken.set(null);
     this.user.set(null);

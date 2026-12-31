@@ -2,7 +2,7 @@
   <div>
     <div class="row">
       <h1>Edit profile</h1>
-      @if ((form.dirty || usernameForm.dirty) && !loading()) {
+      @if ((form.dirty || usernameForm.dirty || passwordForm.dirty || emailForm.dirty) && !loading()) {
         <span class="badge badge-warning">Unsaved changes</span>
       }
     </div>
@@ -20,7 +20,7 @@
       <div class="stack" aria-label="Loading profile form">
         <div class="skeleton skeleton-line-sm"></div>
         <div class="skeleton" style="height: 2.5rem"></div>
-        <div class="skeleton skeleton-line-sm"></div>
+        <div class="skeleton skeleton-line_sm"></div>
         <div class="skeleton" style="height: 6.5rem"></div>
       </div>
     } @else {
@@ -175,6 +175,192 @@
     </form>
   </section>
 
+  <section class="card stack" style="margin-top: 1.5rem;">
+    <h2>Password</h2>
+    <p class="muted">Changing your password will log you out of all other devices.</p>
+
+    @if (error(); as message) {
+      <div class="alert alert-error" role="alert">
+        <app-icon name="alert-circle" [size]="18" />
+        <span class="alert-content">{{ message }}</span>
+      </div>
+    }
+    @if (success(); as message) {
+      <div class="alert alert-success" role="status">
+        <app-icon name="check-circle" [size]="18" />
+        <span class="alert-content">{{ message }}</span>
+      </div>
+    }
+
+    <form class="stack" [formGroup]="passwordForm" (ngSubmit)="savePassword()" novalidate>
+      <div class="form-field">
+        <div class="label-row">
+          <label for="currentPassword">Current password</label>
+        </div>
+        <input
+          id="currentPassword"
+          type="password"
+          formControlName="currentPassword"
+          autocomplete="current-password"
+          placeholder="Enter current password"
+        />
+        @if (passwordForm.controls.currentPassword.touched && passwordForm.controls.currentPassword.invalid) {
+          <span class="field-error">Current password is required.</span>
+        }
+      </div>
+
+      <div class="form-field">
+        <div class="label-row">
+          <label for="newPassword">New password</label>
+        </div>
+        <input
+          id="newPassword"
+          type="password"
+          formControlName="newPassword"
+          autocomplete="new-password"
+          placeholder="Enter new password"
+        />
+        @if (passwordForm.controls.newPassword.touched && passwordForm.controls.newPassword.invalid) {
+          <span class="field-error">
+            @if (passwordForm.controls.newPassword.hasError('required')) { New password is required. }
+            @else if (passwordForm.controls.newPassword.hasError('minlength')) { Must be at least 8 characters. }
+          </span>
+        }
+        <span class="hint">At least 8 characters.</span>
+      </div>
+
+      <div class="form-field">
+        <div class="label-row">
+          <label for="confirmPassword">Confirm new password</label>
+        </div>
+        <input
+          id="confirmPassword"
+          type="password"
+          formControlName="confirmPassword"
+          autocomplete="new-password"
+          placeholder="Confirm new password"
+        />
+        @if (passwordForm.controls.confirmPassword.touched && passwordForm.controls.confirmPassword.invalid) {
+          <span class="field-error">
+            @if (passwordForm.controls.confirmPassword.hasError('required')) { Please confirm your password. }
+            @else if (passwordForm.controls.confirmPassword.hasError('mismatch')) { Passwords do not match. }
+          </span>
+        }
+      </div>
+
+      <div class="row">
+        <button type="submit" class="btn btn-primary" [disabled]="saving()">
+          @if (saving()) {
+            <span class="spinner" aria-hidden="true"></span>
+            <span>Saving…</span>
+          } @else {
+            <app-icon name="check" [size]="16" />
+            <span>Update password</span>
+          }
+        </button>
+        <a class="btn btn-secondary" routerLink="/profile">Cancel</a>
+      </div>
+    </form>
+  </section>
+
+  <section class="card stack" style="margin-top: 1.5rem;">
+    <h2>Email</h2>
+    <p class="muted">Your email is used for login and notifications.</p>
+
+    @if (error(); as message) {
+      <div class="alert alert-error" role="alert">
+        <app-icon name="alert-circle" [size]="18" />
+        <span class="alert-content">{{ message }}</span>
+      </div>
+    }
+    @if (success(); as message) {
+      <div class="alert alert-success" role="status">
+        <app-icon name="check-circle" [size]="18" />
+        <span class="alert-content">{{ message }}</span>
+      </div>
+    }
+
+    <form class="stack" [formGroup]="emailForm" (ngSubmit)="saveEmail()" novalidate>
+      <div class="form-field">
+        <div class="label-row">
+          <label for="currentPasswordEmail">Current password</label>
+        </div>
+        <input
+          id="currentPasswordEmail"
+          type="password"
+          formControlName="currentPassword"
+          autocomplete="current-password"
+          placeholder="Enter current password"
+        />
+        @if (emailForm.controls.currentPassword.touched && emailForm.controls.currentPassword.invalid) {
+          <span class="field-error">Current password is required.</span>
+        }
+      </div>
+
+      <div class="form-field">
+        <div class="label-row">
+          <label for="newEmail">New email</label>
+        </div>
+        <input
+          id="newEmail"
+          type="email"
+          formControlName="newEmail"
+          autocomplete="email"
+          placeholder="Enter new email"
+        />
+        @if (emailChecking()) {
+          <span class="hint checking"><app-icon name="refresh" [size]="14" class="spin" /> {{ emailMessage() }}</span>
+        } @else if (emailAvailable() === true) {
+          <span class="hint success"><app-icon name="check-circle" [size]="14" /> {{ emailMessage() }}</span>
+        } @else if (emailAvailable() === false) {
+          <span class="hint error"><app-icon name="alert-circle" [size]="14" /> {{ emailMessage() }}</span>
+        } @else if (emailMessage()) {
+          <span class="hint">{{ emailMessage() }}</span>
+        }
+        @if (emailForm.controls.newEmail.touched && emailForm.controls.newEmail.invalid) {
+          <span class="field-error">
+            @if (emailForm.controls.newEmail.hasError('required')) { New email is required. }
+            @else if (emailForm.controls.newEmail.hasError('email')) { Invalid email format. }
+            @else if (emailForm.controls.newEmail.hasError('maxlength')) { Email too long. }
+          </span>
+        }
+        <span class="hint">We'll send a verification email to the new address.</span>
+      </div>
+
+      <div class="form-field">
+        <div class="label-row">
+          <label for="confirmEmail">Confirm new email</label>
+        </div>
+        <input
+          id="confirmEmail"
+          type="email"
+          formControlName="confirmEmail"
+          autocomplete="email"
+          placeholder="Confirm new email"
+        />
+        @if (emailForm.controls.confirmEmail.touched && emailForm.controls.confirmEmail.invalid) {
+          <span class="field-error">
+            @if (emailForm.controls.confirmEmail.hasError('required')) { Please confirm your email. }
+            @else if (emailForm.controls.confirmEmail.hasError('mismatch')) { Emails do not match. }
+          </span>
+        }
+      </div>
+
+      <div class="row">
+        <button type="submit" class="btn btn-primary" [disabled]="saving() || emailChecking() || emailAvailable() === false">
+          @if (saving()) {
+            <span class="spinner" aria-hidden="true"></span>
+            <span>Saving…</span>
+          } @else {
+            <app-icon name="check" [size]="16" />
+            <span>Update email</span>
+          }
+        </button>
+        <a class="btn btn-secondary" routerLink="/profile">Cancel</a>
+      </div>
+    </form>
+  </section>
+
   <aside class="card preview-card stack" aria-label="Live profile preview">
     <span class="preview-label">Live preview</span>
     <div class="preview-header">
@@ -190,6 +376,7 @@
         <strong>{{ previewName() }}</strong>
         @if (auth.currentUser(); as me) {
           <span class="muted">&#64;{{ usernameForm.value.username || me.username }}</span>
+          <span class="muted">· {{ emailForm.value.newEmail || me.email }}</span>
         }
       </div>
     </div>

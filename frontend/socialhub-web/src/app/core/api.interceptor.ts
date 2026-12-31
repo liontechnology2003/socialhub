@@ -17,10 +17,13 @@ export const apiInterceptor: HttpInterceptorFn = (request, next) => {
   const router = inject(Router);
   const isAuthEndpoint = request.url.startsWith('/api/v1/auth/');
   const isUsernameChange = request.url.includes('/me/username') && request.method === 'PATCH';
+  const isPasswordChange = request.url.includes('/me/password') && request.method === 'PATCH';
+  const isEmailChange = request.url.includes('/me/email') && request.method === 'PATCH';
   const token = auth.token();
 
   const headers: Record<string, string> = { [CORRELATION_HEADER]: correlationId() };
-  if (token && (!isAuthEndpoint || isUsernameChange)) {
+  const isSelfAuthChange = isUsernameChange || isPasswordChange || isEmailChange;
+  if (token && (!isAuthEndpoint || isSelfAuthChange)) {
     headers['Authorization'] = `Bearer ${token}`;
   }
 
@@ -28,7 +31,7 @@ export const apiInterceptor: HttpInterceptorFn = (request, next) => {
     catchError((error: unknown) => {
       const isUnauthorized = error instanceof HttpErrorResponse && error.status === 401;
       const alreadyRetried = request.headers.has(RETRY_HEADER);
-      if (!isUnauthorized || isAuthEndpoint || alreadyRetried) {
+      if (!isUnauthorized || (isAuthEndpoint && !isSelfAuthChange) || alreadyRetried) {
         return throwError(() => error);
       }
       return auth.refreshSession().pipe(

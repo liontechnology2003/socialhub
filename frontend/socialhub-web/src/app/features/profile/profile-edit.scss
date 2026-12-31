@@ -136,6 +136,66 @@
   to { transform: rotate(360deg); }
 }
 
+/* Password & Email sections */
+.password-input-wrap,
+.email-input-wrap {
+  position: relative;
+
+  input {
+    width: 100%;
+    padding: 0.6rem 0.85rem;
+    border: 1px solid var(--color-border);
+    border-radius: 0.5rem;
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-size: 0.95rem;
+    transition: border-color 0.2s, box-shadow 0.2s;
+
+    &:focus {
+      outline: none;
+      border-color: var(--color-primary);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary), transparent 80%);
+    }
+  }
+}
+
+/* Password strength indicator (optional future enhancement) */
+.password-strength {
+  display: flex;
+  gap: 0.25rem;
+  height: 4px;
+  margin-top: 0.35rem;
+
+  > span {
+    flex: 1;
+    border-radius: 2px;
+    background: var(--color-border);
+    transition: background 0.2s;
+  }
+}
+
+/* Hint variants */
+.hint.checking {
+  color: var(--color-primary);
+}
+
+.hint.success {
+  color: #16a34a;
+}
+
+.hint.error {
+  color: #dc2626;
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
 @media (max-width: 780px) {
   .edit-layout {
     grid-template-columns: 1fr;

@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
+  AuthResponse,
   MyProfile,
   PrivacySettings,
   PublicProfile,
@@ -35,6 +36,14 @@ export class ProfileService {
 
   changeUsername(username: string): Observable<MyProfile> {
     return this.http.patch<MyProfile>('/api/v1/auth/me/username', { username });
+  }
+
+  changePassword(currentPassword: string, newPassword: string): Observable<AuthResponse> {
+    return this.http.patch<AuthResponse>('/api/v1/auth/me/password', { currentPassword, newPassword });
+  }
+
+  changeEmail(currentPassword: string, newEmail: string): Observable<MyProfile> {
+    return this.http.patch<MyProfile>('/api/v1/auth/me/email', { currentPassword, newEmail });
   }
 
   /** Checks if a username is available (returns 200 if taken, 404 if available). */

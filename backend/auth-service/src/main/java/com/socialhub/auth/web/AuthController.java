@@ -4,6 +4,8 @@ import com.socialhub.auth.config.AuthProperties;
 import com.socialhub.auth.service.AuthRateLimiter;
 import com.socialhub.auth.service.AuthService;
 import com.socialhub.auth.web.dto.AuthResponse;
+import com.socialhub.auth.web.dto.ChangeEmailRequest;
+import com.socialhub.auth.web.dto.ChangePasswordRequest;
 import com.socialhub.auth.web.dto.ChangeUsernameRequest;
 import com.socialhub.auth.web.dto.LoginRequest;
 import com.socialhub.auth.web.dto.RegisterRequest;
@@ -114,6 +116,18 @@ public class AuthController {
     public UserSummary changeUsername(@Valid @RequestBody ChangeUsernameRequest request) {
         UUID userId = CurrentUser.requireId();
         return authService.changeUsername(userId, request.username());
+    }
+
+    @PatchMapping("/me/password")
+    public AuthResponse changePassword(@Valid @RequestBody ChangePasswordRequest request) {
+        UUID userId = CurrentUser.requireId();
+        return authService.changePassword(userId, request.currentPassword(), request.newPassword()).response();
+    }
+
+    @PatchMapping("/me/email")
+    public UserSummary changeEmail(@Valid @RequestBody ChangeEmailRequest request) {
+        UUID userId = CurrentUser.requireId();
+        return authService.changeEmail(userId, request.currentPassword(), request.newEmail());
     }
 
     private static String clientKey(HttpServletRequest request) {
