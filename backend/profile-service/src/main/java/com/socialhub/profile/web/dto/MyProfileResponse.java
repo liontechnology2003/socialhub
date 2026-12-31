@@ -15,4 +15,5 @@ public record MyProfileResponse(
         MessagePermission messagePermission,
         boolean showActivity,
         Instant createdAt,
-        Instant updatedAt) {}
+        Instant updatedAt,
+        String username) {}

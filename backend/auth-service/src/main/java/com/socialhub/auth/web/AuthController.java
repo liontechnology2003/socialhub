@@ -4,9 +4,11 @@ import com.socialhub.auth.config.AuthProperties;
 import com.socialhub.auth.service.AuthRateLimiter;
 import com.socialhub.auth.service.AuthService;
 import com.socialhub.auth.web.dto.AuthResponse;
+import com.socialhub.auth.web.dto.ChangeUsernameRequest;
 import com.socialhub.auth.web.dto.LoginRequest;
 import com.socialhub.auth.web.dto.RegisterRequest;
 import com.socialhub.auth.web.dto.UserSummary;
+import com.socialhub.platform.common.security.CurrentUser;
 import com.socialhub.platform.common.web.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -18,6 +20,7 @@ import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -105,6 +108,12 @@ public class AuthController {
                 .map(user -> ResponseEntity.ok(user.getId()))
                 .orElseThrow(() -> new ApiException(
                         HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
+    }
+
+    @PatchMapping("/me/username")
+    public UserSummary changeUsername(@Valid @RequestBody ChangeUsernameRequest request) {
+        UUID userId = CurrentUser.requireId();
+        return authService.changeUsername(userId, request.username());
     }
 
     private static String clientKey(HttpServletRequest request) {

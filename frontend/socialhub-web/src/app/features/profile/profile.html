@@ -179,7 +179,7 @@
 
         <div class="ig-profile-bio">
           <strong class="ig-bio-name">{{ p.displayName }}</strong>
-          @if (p.restricted) {
+          @if (p.restricted && !isFriend() && !showOwnerActions()) {
             <p class="ig-private-note">
               <app-icon name="lock" [size]="13" />
               <span>This account is private. Only approved followers can see its details.</span>
@@ -265,7 +265,7 @@
       </span>
     </nav>
 
-    @if (p.restricted && !showOwnerActions()) {
+    @if (p.restricted && !isFriend() && !showOwnerActions()) {
       <section class="ig-private-wall">
         <span class="ig-private-lock"><app-icon name="lock" [size]="24" /></span>
         <h2>This account is private</h2>

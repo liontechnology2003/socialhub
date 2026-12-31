@@ -48,7 +48,7 @@ public class ProfileService {
     public MyProfileResponse getMyProfile() {
         UUID userId = CurrentUser.requireId();
         Stored stored = loadOrCreate(userId, CurrentUser.username().orElse("User"));
-        return toMyProfile(stored);
+        return toMyProfile(stored, CurrentUser.username().orElse("User"));
     }
 
     @Transactional
@@ -86,7 +86,8 @@ public class ProfileService {
     @Transactional
     public MyProfileResponse updateProfile(UpdateProfileRequest request) {
         UUID userId = CurrentUser.requireId();
-        Stored stored = loadOrCreate(userId, CurrentUser.username().orElse("User"));
+        String username = CurrentUser.username().orElse("User");
+        Stored stored = loadOrCreate(userId, username);
 
         String displayName = request.displayName();
         if (displayName != null) {
@@ -104,7 +105,7 @@ public class ProfileService {
                 request.coverMediaId(),
                 Instant.now());
         profileRepository.save(stored.profile());
-        return toMyProfile(stored);
+        return toMyProfile(stored, username);
     }
 
     @Transactional
@@ -164,7 +165,7 @@ public class ProfileService {
         return new Stored(profile, privacy);
     }
 
-    private static MyProfileResponse toMyProfile(Stored stored) {
+    private static MyProfileResponse toMyProfile(Stored stored, String username) {
         UserProfile profile = stored.profile();
         PrivacySettings privacy = stored.privacy();
         return new MyProfileResponse(
@@ -177,7 +178,8 @@ public class ProfileService {
                 privacy.getMessagePermission(),
                 privacy.isShowActivity(),
                 profile.getCreatedAt(),
-                profile.getUpdatedAt());
+                profile.getUpdatedAt(),
+                username);
     }
 
     private static PrivacySettingsResponse toPrivacy(PrivacySettings privacy) {

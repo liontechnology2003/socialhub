@@ -50,6 +50,7 @@ export interface MyProfile {
   showActivity: boolean;
   createdAt: string;
   updatedAt: string;
+  username: string;
 }
 
 export interface UpdateProfileRequest {

@@ -208,5 +208,25 @@ public class AuthService {
                 HttpStatus.UNAUTHORIZED, "INVALID_REFRESH_TOKEN", "Refresh token is missing or invalid.");
     }
 
+    @Transactional
+    public UserSummary changeUsername(UUID userId, String newUsername) {
+        String normalizedUsername = newUsername.toLowerCase(Locale.ROOT);
+
+        if (userRepository.existsByNormalizedUsernameAndIdNot(normalizedUsername, userId)) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT, "USERNAME_TAKEN", "This username is already taken.");
+        }
+
+        AuthUser user = userRepository
+                .findById(userId)
+                .orElseThrow(() -> new ApiException(
+                        HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found."));
+
+        user.setUsername(newUsername);
+        userRepository.saveAndFlush(user);
+
+        return UserSummary.from(user);
+    }
+
     public record SessionResult(AuthResponse response, String refreshToken, Duration refreshTtl) {}
 }

@@ -99,4 +99,13 @@ public class AuthUser {
     public Instant getUpdatedAt() {
         return updatedAt;
     }
+
+    /**
+     * Changes the username, updating both the display and normalized forms.
+     */
+    public void setUsername(String username) {
+        this.username = username;
+        this.normalizedUsername = username.toLowerCase(java.util.Locale.ROOT);
+        this.updatedAt = java.time.Instant.now();
+    }
 }

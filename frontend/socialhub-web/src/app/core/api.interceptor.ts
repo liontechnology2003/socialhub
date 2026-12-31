@@ -16,10 +16,11 @@ export const apiInterceptor: HttpInterceptorFn = (request, next) => {
   const auth = inject(AuthService);
   const router = inject(Router);
   const isAuthEndpoint = request.url.startsWith('/api/v1/auth/');
+  const isUsernameChange = request.url.includes('/me/username') && request.method === 'PATCH';
   const token = auth.token();
 
   const headers: Record<string, string> = { [CORRELATION_HEADER]: correlationId() };
-  if (token && !isAuthEndpoint) {
+  if (token && (!isAuthEndpoint || isUsernameChange)) {
     headers['Authorization'] = `Bearer ${token}`;
   }
 

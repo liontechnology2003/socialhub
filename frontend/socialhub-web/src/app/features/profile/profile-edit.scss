@@ -67,6 +67,75 @@
   font-style: italic;
 }
 
+/* Username section */
+.username-display {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.6rem 0.85rem;
+  background: var(--color-surface-subtle);
+  border-radius: 0.5rem;
+  font-size: 0.95rem;
+
+  .username-prefix {
+    color: var(--color-text-muted);
+  }
+}
+
+.username-input-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  padding: 0 0.75rem;
+
+  input {
+    border: none;
+    background: transparent;
+    padding: 0.6rem 0;
+    font-size: 0.95rem;
+    width: 18rem;
+    max-width: 100%;
+
+    &:focus {
+      outline: none;
+    }
+  }
+
+  .username-prefix {
+    color: var(--color-text-muted);
+  }
+}
+
+.username-display + .field-error,
+.username-input-wrap + .hint + .field-error {
+  margin-top: 0.4rem;
+}
+
+/* Hint variants */
+.hint.checking {
+  color: var(--color-primary);
+}
+
+.hint.success {
+  color: #16a34a;
+}
+
+.hint.error {
+  color: #dc2626;
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
 @media (max-width: 780px) {
   .edit-layout {
     grid-template-columns: 1fr;

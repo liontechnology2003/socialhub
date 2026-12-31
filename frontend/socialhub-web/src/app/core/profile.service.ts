@@ -32,4 +32,13 @@ export class ProfileService {
   getPublicProfile(userId: string): Observable<PublicProfile> {
     return this.http.get<PublicProfile>(`/api/v1/users/${encodeURIComponent(userId)}`);
   }
+
+  changeUsername(username: string): Observable<MyProfile> {
+    return this.http.patch<MyProfile>('/api/v1/auth/me/username', { username });
+  }
+
+  /** Checks if a username is available (returns 200 if taken, 404 if available). */
+  getPublicProfileByUsername(username: string): Observable<PublicProfile> {
+    return this.http.get<PublicProfile>(`/api/v1/users/by-username/${encodeURIComponent(username)}`);
+  }
 }

@@ -12,6 +12,8 @@ public interface AuthUserRepository extends JpaRepository<AuthUser, UUID> {
 
     boolean existsByNormalizedUsername(String normalizedUsername);
 
+    boolean existsByNormalizedUsernameAndIdNot(String normalizedUsername, UUID id);
+
     Optional<AuthUser> findByNormalizedUsername(String normalizedUsername);
 
     @Query("select u from AuthUser u where u.normalizedEmail = :identifier or u.normalizedUsername = :identifier")

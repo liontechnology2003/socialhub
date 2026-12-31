@@ -2,7 +2,7 @@
   <div>
     <div class="row">
       <h1>Edit profile</h1>
-      @if (form.dirty && !loading()) {
+      @if ((form.dirty || usernameForm.dirty) && !loading()) {
         <span class="badge badge-warning">Unsaved changes</span>
       }
     </div>
@@ -37,7 +37,8 @@
         </div>
       }
 
-      <form class="stack" [formGroup]="form" (ngSubmit)="save()" novalidate>
+      <form class="stack" [formGroup]="form" (ngSubmit)="saveProfile()" novalidate>
+        <h2>Profile</h2>
         <div class="form-field">
           <div class="label-row">
             <label for="displayName">Display name</label>
@@ -99,6 +100,81 @@
     }
   </section>
 
+  <section class="card stack" style="margin-top: 1.5rem;">
+    <h2>Username</h2>
+    <p class="muted">Your username is your unique handle. It appears in your profile URL and mentions.</p>
+
+    @if (error(); as message) {
+      <div class="alert alert-error" role="alert">
+        <app-icon name="alert-circle" [size]="18" />
+        <span class="alert-content">{{ message }}</span>
+      </div>
+    }
+    @if (success(); as message) {
+      <div class="alert alert-success" role="status">
+        <app-icon name="check-circle" [size]="18" />
+        <span class="alert-content">{{ message }}</span>
+      </div>
+    }
+
+    <form class="stack" [formGroup]="usernameForm" (ngSubmit)="saveUsername()" novalidate>
+      <div class="form-field">
+        <div class="label-row">
+          <label for="username">Current username</label>
+        </div>
+        <div class="username-display">
+          <span class="username-prefix">@</span>
+          <strong>{{ auth.currentUser()?.username }}</strong>
+        </div>
+      </div>
+
+      <div class="form-field">
+        <div class="label-row">
+          <label for="newUsername">New username</label>
+        </div>
+        <div class="username-input-wrap">
+          <span class="username-prefix">@</span>
+          <input
+            id="newUsername"
+            formControlName="username"
+            autocomplete="username"
+            placeholder="Enter new username"
+          />
+        </div>
+        @if (usernameChecking()) {
+          <span class="hint checking"><app-icon name="refresh" [size]="14" class="spin" /> {{ usernameMessage() }}</span>
+        } @else if (usernameAvailable() === true) {
+          <span class="hint success"><app-icon name="check-circle" [size]="14" /> {{ usernameMessage() }}</span>
+        } @else if (usernameAvailable() === false) {
+          <span class="hint error"><app-icon name="alert-circle" [size]="14" /> {{ usernameMessage() }}</span>
+        } @else if (usernameMessage()) {
+          <span class="hint">{{ usernameMessage() }}</span>
+        }
+        @if (usernameForm.controls.username.touched && usernameForm.controls.username.invalid) {
+          <span class="field-error">
+            @if (usernameForm.controls.username.hasError('required')) { Username is required. }
+            @else if (usernameForm.controls.username.hasError('minlength') || usernameForm.controls.username.hasError('maxlength')) { Username must be 3-30 characters. }
+            @else if (usernameForm.controls.username.hasError('pattern')) { Only letters, numbers, and underscores allowed. }
+          </span>
+        }
+        <span class="hint">3-30 characters. Letters, numbers, and underscores only.</span>
+      </div>
+
+      <div class="row">
+        <button type="submit" class="btn btn-primary" [disabled]="saving() || usernameChecking() || usernameAvailable() === false">
+          @if (saving()) {
+            <span class="spinner" aria-hidden="true"></span>
+            <span>Saving…</span>
+          } @else {
+            <app-icon name="check" [size]="16" />
+            <span>Update username</span>
+          }
+        </button>
+        <a class="btn btn-secondary" routerLink="/profile">Cancel</a>
+      </div>
+    </form>
+  </section>
+
   <aside class="card preview-card stack" aria-label="Live profile preview">
     <span class="preview-label">Live preview</span>
     <div class="preview-header">
@@ -113,7 +189,7 @@
       <div class="preview-identity">
         <strong>{{ previewName() }}</strong>
         @if (auth.currentUser(); as me) {
-          <span class="muted">&#64;{{ me.username }}</span>
+          <span class="muted">&#64;{{ usernameForm.value.username || me.username }}</span>
         }
       </div>
     </div>
