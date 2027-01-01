@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.socialhub.feed.client.ContentServiceClient;
+import com.socialhub.feed.domain.FeedEntry;
 import com.socialhub.feed.messaging.FeedEventListener;
 import com.socialhub.feed.repository.FeedEntryRepository;
 import com.socialhub.platform.common.web.ApiException;
@@ -177,6 +178,111 @@ class FeedApiTests {
         mockMvc.perform(get("/api/v1/feed").with(jwtUser(carol)))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.code").value("CONTENT_SERVICE_UNAVAILABLE"));
+    }
+
+    @Test
+    void postUpdatedReconcilesAudienceCandidatesAndIsIdempotent() throws Exception {
+        UUID alice = UUID.randomUUID();
+        UUID bob = UUID.randomUUID();
+        UUID carol = UUID.randomUUID();
+
+        listener.onEvent(envelope(
+                UUID.randomUUID(),
+                "FollowAccepted",
+                Instant.parse("2026-12-30T11:00:00Z"),
+                Map.of("followerId", bob, "followeeId", alice)));
+        listener.onEvent(envelope(
+                UUID.randomUUID(),
+                "FriendshipEstablished",
+                Instant.parse("2026-12-30T11:01:00Z"),
+                Map.of("userLowId", alice, "userHighId", carol)));
+
+        UUID postId = UUID.randomUUID();
+        listener.onEvent(envelope(
+                UUID.randomUUID(),
+                "PostPublished",
+                Instant.parse("2026-12-30T11:05:00Z"),
+                Map.of(
+                        "postId", postId,
+                        "authorId", alice,
+                        "audience", "PUBLIC",
+                        "createdAt", "2026-12-30T11:05:00Z")));
+        assertThat(feedEntryRepository.findByPostId(postId))
+                .extracting(FeedEntry::getOwnerUserId)
+                .containsExactlyInAnyOrder(alice, bob, carol);
+
+        // Narrowing to ONLY_ME keeps only the author's entry.
+        listener.onEvent(envelope(
+                UUID.randomUUID(),
+                "PostUpdated",
+                Instant.parse("2026-12-30T11:06:00Z"),
+                Map.of("postId", postId, "authorId", alice, "audience", "ONLY_ME")));
+        assertThat(feedEntryRepository.findByPostId(postId))
+                .extracting(FeedEntry::getOwnerUserId)
+                .containsExactly(alice);
+
+        // Widening to FRIENDS adds the friend but not the follow-only user.
+        listener.onEvent(envelope(
+                UUID.randomUUID(),
+                "PostUpdated",
+                Instant.parse("2026-12-30T11:07:00Z"),
+                Map.of("postId", postId, "authorId", alice, "audience", "FRIENDS")));
+        assertThat(feedEntryRepository.findByPostId(postId))
+                .extracting(FeedEntry::getOwnerUserId)
+                .containsExactlyInAnyOrder(alice, carol);
+
+        UUID widenEventId = UUID.randomUUID();
+        String widen = envelope(
+                widenEventId,
+                "PostUpdated",
+                Instant.parse("2026-12-30T11:08:00Z"),
+                Map.of("postId", postId, "authorId", alice, "audience", "PUBLIC"));
+        listener.onEvent(widen);
+        listener.onEvent(widen);
+        assertThat(feedEntryRepository.findByPostId(postId))
+                .extracting(FeedEntry::getOwnerUserId)
+                .containsExactlyInAnyOrder(alice, bob, carol);
+    }
+
+    @Test
+    void profilePrivacyChangedRemovesStaleFeedEntriesWithoutRelationships() throws Exception {
+        UUID alice = UUID.randomUUID();
+        UUID bob = UUID.randomUUID();
+        UUID stranger = UUID.randomUUID();
+
+        listener.onEvent(envelope(
+                UUID.randomUUID(),
+                "FollowAccepted",
+                Instant.parse("2026-12-30T12:00:00Z"),
+                Map.of("followerId", bob, "followeeId", alice)));
+        UUID postId = UUID.randomUUID();
+        Instant postCreatedAt = Instant.parse("2026-12-30T12:05:00Z");
+        listener.onEvent(envelope(
+                UUID.randomUUID(),
+                "PostPublished",
+                postCreatedAt,
+                Map.of(
+                        "postId", postId,
+                        "authorId", alice,
+                        "audience", "PUBLIC",
+                        "createdAt", postCreatedAt.toString())));
+
+        // Simulate a stale candidate whose owner has no edge to the author.
+        feedEntryRepository.save(
+                new FeedEntry(UUID.randomUUID(), stranger, postId, alice, postCreatedAt, Instant.now()));
+        assertThat(feedEntryRepository.findByPostId(postId))
+                .extracting(FeedEntry::getOwnerUserId)
+                .containsExactlyInAnyOrder(alice, bob, stranger);
+
+        listener.onEvent(envelope(
+                UUID.randomUUID(),
+                "ProfilePrivacyChanged",
+                Instant.parse("2026-12-30T12:06:00Z"),
+                Map.of("userId", alice, "accountVisibility", "PRIVATE")));
+
+        assertThat(feedEntryRepository.findByPostId(postId))
+                .extracting(FeedEntry::getOwnerUserId)
+                .containsExactlyInAnyOrder(alice, bob);
     }
 
     private String envelope(UUID eventId, String eventType, Instant occurredAt, Map<String, Object> payload)

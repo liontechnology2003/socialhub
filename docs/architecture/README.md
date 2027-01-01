@@ -2,6 +2,8 @@
 
 Architecture notes and diagrams for SocialHub. The baseline is defined in
 `SocialHub_SRS.md` (§8 System architecture and §15 Deployment and operations).
+See [`events.md`](events.md) for the domain event producer → consumer matrix
+and payload contracts.
 
 ## Phase 1 foundations
 
@@ -92,12 +94,14 @@ Browser SPA ──> API Gateway ──> auth-service (auth_db)
 
 ## Phase 4 additions — feed and stories
 
-- **Feed Service (`feed_db`)**: consumes `PostPublished`, `PostDeleted`,
-  `FriendshipEstablished`, `FriendshipRemoved`, `FollowAccepted`, `FollowRemoved`
-  and `UserBlocked` idempotently (`processed_event`, DLQ `feed.events.dlq`) to
-  maintain candidate `feed_entry` rows and `feed_edge` projections. Every
-  `GET /api/v1/feed` query re-authorizes candidates via `content-service` before
-  returning them (fail closed `503`).
+- **Feed Service (`feed_db`)**: consumes `PostPublished`, `PostUpdated`,
+  `PostDeleted`, `ProfilePrivacyChanged`, `FriendshipEstablished`,
+  `FriendshipRemoved`, `FollowAccepted`, `FollowRemoved` and `UserBlocked`
+  idempotently (`processed_event`, DLQ `feed.events.dlq`) to maintain candidate
+  `feed_entry` rows and `feed_edge` projections. Post audience edits reconcile
+  candidate entries (widen/narrow) and account privacy changes remove stale
+  entries. Every `GET /api/v1/feed` query re-authorizes candidates via
+  `content-service` before returning them (fail closed `503`).
 - **Story Service (`story_db`)**: owns 24-hour expiring image stories (`story`,
   `story_view`), enforces visibility rules on `/api/v1/stories/feed` and view
   recording, and answers `media-service` `/internal/media/{mediaId}/visibility`
@@ -106,20 +110,24 @@ Browser SPA ──> API Gateway ──> auth-service (auth_db)
 ## Phase 5 additions — notifications and messaging
 
 - **Notification Service (`notification_db`)**: owns notifications (`notification`,
-  `outbox_event`). Consumes outbox events from other services
-  (`UserRegistered`, `FriendRequestSent`, `FriendshipEstablished`, `FollowAccepted`,
-  `PostPublished`, `StoryPublished`, `MessageSent`) idempotently via
-  `NotificationEventConsumer` (DLQ on repeated failure) and creates `WELCOME`,
-  `FRIEND_REQUEST`, `FOLLOW`, `STORY`, `MESSAGE` and `SYSTEM` notifications.
-  Exposes `GET/POST/PATCH /api/v1/notifications` with unread counts and
-  mark-as-read.
+  `processed_event`, `outbox_event`). Consumes outbox events from other services
+  (`UserRegistered`, `FriendRequestCreated`, `FriendshipEstablished`,
+  `FollowAccepted`, `PostPublished`, `StoryPublished`, `MessageSent`,
+  `PostLiked`, `CommentCreated`) idempotently via `NotificationEventConsumer`
+  using the durable `processed_event` table (DLQ on repeated failure) and
+  creates `WELCOME`, `FRIEND_REQUEST`, `FOLLOW`, `LIKE`, `COMMENT`, `STORY`,
+  `MESSAGE` and `SYSTEM` notifications. `UserBlocked` is intentionally not
+  bound (see [`events.md`](events.md)). Exposes
+  `GET/POST/PATCH /api/v1/notifications` with unread counts and mark-as-read.
 - **Messaging Service (`messaging_db`)**: owns conversations and messages
   (`conversation`, `conversation_participant`, `message`, `outbox_event`).
   Exposes REST endpoints `GET/POST /api/v1/conversations`,
   `GET/POST/PATCH /api/v1/conversations/{id}/messages` and a WebSocket handler
-  at `/ws` for real-time message delivery (`join`/`send` frames). Session-based
-  fan-out within a single instance; multi-instance deployments require a
-  distributed message broker for cross-instance broadcast.
+  at `/ws` for real-time message delivery (`join`/`send` frames). Sending a
+  message writes one `MessageSent` outbox row per non-sender participant in the
+  same transaction (payload excludes the message body). Session-based fan-out
+  within a single instance; multi-instance deployments require a distributed
+  message broker for cross-instance broadcast.
 
 ## Phase 6 additions — communities (groups)
 
@@ -130,7 +138,9 @@ Browser SPA ──> API Gateway ──> auth-service (auth_db)
   can create/update/delete groups and add/remove members directly; admins can
   decide join requests. Exposes `GET/POST/PATCH/DELETE /api/v1/groups`,
   `GET/POST/DELETE /api/v1/groups/{id}/members`, and
-  `GET/POST/POST /api/v1/groups/{id}/join-requests`.
+  `GET/POST/POST /api/v1/groups/{id}/join-requests`. Publishes
+  `GroupMembershipChanged` (`CREATED`, `ADDED`, `APPROVED`, `REMOVED`) through
+  the outbox; no consumer is wired in Release 1 (bound to `group.events`).
 
 ## Complete service map
 

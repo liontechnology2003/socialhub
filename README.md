@@ -5,15 +5,23 @@ posts and stories plus Facebook-style friendships, groups and messaging). This
 repository contains the Angular 22 SPA, a Spring Boot 4.2 / Spring Cloud 2026
 microservices backend, and Docker Compose infrastructure.
 
-**Implemented so far:** Phase 1 foundation plus **Phase 2 — Identity and
-Relationships** (registration/login with JWT access tokens and rotating
-refresh-token cookies, profiles and privacy, friend requests, following,
-blocking, and the corresponding Angular pages).
+**Implemented so far:** Phases 1–6 — foundation, identity and relationships,
+media and content, feed and stories, notifications and messaging, and groups
+(registration/login with JWT access tokens and rotating refresh-token cookies,
+profiles and privacy, friend requests, following, blocking, posts and media,
+chronological feed and stories, private messaging with notifications, and
+public/private groups, plus the corresponding Angular pages).
 
 - Requirements and design: [`SocialHub_SRS.md`](SocialHub_SRS.md)
-- Phase 1 work breakdown: [`docs/phase-1-wbs.md`](docs/phase-1-wbs.md)
-- Phase 2 work breakdown: [`docs/phase-2-wbs.md`](docs/phase-2-wbs.md)
-- Phase 2 API contracts: [`docs/api/phase-2.md`](docs/api/phase-2.md)
+- Work breakdowns: [`docs/phase-1-wbs.md`](docs/phase-1-wbs.md),
+  [`docs/phase-2-wbs.md`](docs/phase-2-wbs.md),
+  [`docs/phase-3-wbs.md`](docs/phase-3-wbs.md),
+  [`docs/phase-4-wbs.md`](docs/phase-4-wbs.md),
+  [`docs/phase-5-wbs.md`](docs/phase-5-wbs.md),
+  [`docs/phase-6-wbs.md`](docs/phase-6-wbs.md)
+- API contracts: [`docs/api/phase-2.md`](docs/api/phase-2.md) through
+  [`docs/api/phase-4.md`](docs/api/phase-4.md)
+- Domain events: [`docs/architecture/events.md`](docs/architecture/events.md)
 
 ## Architecture
 
@@ -41,10 +49,8 @@ PostgreSQL database on the shared local PostgreSQL instance (:5432).
 Each backend service is an independently deployable Spring Boot application
 with Actuator health probes (`/actuator/health`, `/actuator/health/liveness`,
 `/actuator/health/readiness`), structured JSON (ECS) console logs and a
-`X-Correlation-Id` filter. Flyway migrations are enabled; Phase 2 ships domain
-schemas for `auth-service`, `profile-service` and `social-graph-service`, while
-the remaining services keep placeholder `V1__baseline.sql` migrations until
-their phases arrive.
+`X-Correlation-Id` filter. Flyway migrations are enabled and every service
+ships its domain schema under `src/main/resources/db/migration`.
 
 ## Phase 2 capabilities
 
@@ -211,17 +217,16 @@ npm test -- --watch=false
 | `/api/v1/auth/**` | auth-service | Implemented (Phase 2) |
 | `/api/v1/me/profile`, `/api/v1/me/privacy`, `/api/v1/users/{userId}` | profile-service | Implemented (Phase 2) |
 | `/api/v1/users/{userId}/friend-requests`, `/follow`, `/block`, `/api/v1/friend-requests/**`, `/api/v1/me/friend-requests`, `/api/v1/me/friends/**`, `/api/v1/me/followers/**`, `/api/v1/me/following/**`, `/api/v1/me/follow-requests/**`, `/api/v1/me/blocks` | social-graph-service | Implemented (Phase 2) |
-| `/api/v1/media/**` | media-service | Placeholder (Phase 3) |
-| `/api/v1/posts/**`, `/api/v1/comments/**` | content-service | Placeholder (Phase 3) |
-| `/api/v1/feed/**` | feed-service | Placeholder (Phase 4) |
-| `/api/v1/stories/**` | story-service | Placeholder (Phase 4) |
+| `/api/v1/media/**` | media-service | Implemented (Phase 3) |
+| `/api/v1/posts/**`, `/api/v1/comments/**` | content-service | Implemented (Phase 3) |
+| `/api/v1/feed/**` | feed-service | Implemented (Phase 4) |
+| `/api/v1/stories/**` | story-service | Implemented (Phase 4) |
 | `/api/v1/conversations/**`, `/ws/**` | messaging-service | Implemented (Phase 5) |
 | `/api/v1/notifications/**` | notification-service | Implemented (Phase 5) |
 | `/api/v1/groups/**` | group-service | Implemented (Phase 6) |
 
 Upstream URIs are overridable with `*_SERVICE_URI` environment variables (see
-`.env.example`). Routes marked placeholder forward to services that do not yet
-expose those business endpoints.
+`.env.example`).
 
 ## Configuration and environment variables
 
@@ -242,8 +247,10 @@ expose those business endpoints.
 
 ## Documentation
 
-- [`docs/architecture/`](docs/architecture/README.md) — architecture notes (Phases 1–2)
+- [`docs/architecture/`](docs/architecture/README.md) — architecture notes (Phases 1–6) and the
+  [domain event matrix](docs/architecture/events.md)
 - [`docs/adr/`](docs/adr/README.md) — Architecture Decision Records (incl. ADR 0001 refresh-token cookies)
-- [`docs/api/`](docs/api/README.md) — API contracts; Phase 2 in [`phase-2.md`](docs/api/phase-2.md)
-- [`docs/database/`](docs/database/README.md) — database conventions, Phase 2 schemas and migrations
-- [`docs/phase-1-wbs.md`](docs/phase-1-wbs.md), [`docs/phase-2-wbs.md`](docs/phase-2-wbs.md) — work breakdown and verification evidence
+- [`docs/api/`](docs/api/README.md) — API contracts (Phases 2–4)
+- [`docs/database/`](docs/database/README.md) — database conventions and migration notes
+- [`docs/phase-1-wbs.md`](docs/phase-1-wbs.md) through
+  [`docs/phase-6-wbs.md`](docs/phase-6-wbs.md) — work breakdown and verification evidence

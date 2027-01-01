@@ -13,6 +13,10 @@ public interface FeedEntryRepository extends JpaRepository<FeedEntry, UUID> {
 
     boolean existsByOwnerUserIdAndPostId(UUID ownerUserId, UUID postId);
 
+    List<FeedEntry> findByPostId(UUID postId);
+
+    List<FeedEntry> findByAuthorId(UUID authorId);
+
     @Query("""
             select f from FeedEntry f
             where f.ownerUserId = :ownerUserId

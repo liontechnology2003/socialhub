@@ -1,7 +1,9 @@
 package com.socialhub.notification.consumer;
 
 import com.socialhub.notification.domain.NotificationType;
+import com.socialhub.notification.domain.ProcessedEvent;
 import com.socialhub.notification.client.ProfileServiceClient;
+import com.socialhub.notification.repository.ProcessedEventRepository;
 import com.socialhub.notification.service.NotificationService;
 import java.time.Instant;
 import java.util.UUID;
@@ -17,9 +19,8 @@ import tools.jackson.databind.ObjectMapper;
  * Idempotently consumes outbox events from other services and creates
  * notifications for the affected users (SRS §11.1, §14.2).
  *
- * Duplicate deliveries are ignored by tracking the event ID in memory
- * during processing (the outbox pattern guarantees at-least-once delivery,
- * and notification creation is idempotent per user+type+aggregate).
+ * Duplicate deliveries are ignored using the durable {@code processed_event}
+ * table in the same transaction as notification creation (BR-36, FR-07.5).
  */
 @Component
 public class NotificationEventConsumer {
@@ -29,14 +30,17 @@ public class NotificationEventConsumer {
     private final ObjectMapper objectMapper;
     private final NotificationService notificationService;
     private final ProfileServiceClient profileServiceClient;
+    private final ProcessedEventRepository processedEventRepository;
 
     public NotificationEventConsumer(
             ObjectMapper objectMapper,
             NotificationService notificationService,
-            ProfileServiceClient profileServiceClient) {
+            ProfileServiceClient profileServiceClient,
+            ProcessedEventRepository processedEventRepository) {
         this.objectMapper = objectMapper;
         this.notificationService = notificationService;
         this.profileServiceClient = profileServiceClient;
+        this.processedEventRepository = processedEventRepository;
     }
 
     @RabbitListener(queues = "notification.events")
@@ -49,6 +53,10 @@ public class NotificationEventConsumer {
         JsonNode payload = envelope.get("payload");
         if (payload == null || payload.isNull()) {
             throw new IllegalArgumentException("Event " + eventType + " is missing payload");
+        }
+        if (processedEventRepository.existsById(eventId)) {
+            log.debug("Skipping duplicate notification event {} ({})", eventId, eventType);
+            return;
         }
 
         switch (eventType) {
@@ -63,6 +71,7 @@ public class NotificationEventConsumer {
             case "CommentCreated" -> onCommentCreated(payload, occurredAt);
             default -> log.debug("Ignoring unhandled notification event type {}", eventType);
         }
+        processedEventRepository.save(new ProcessedEvent(eventId, Instant.now()));
     }
 
     private void onUserRegistered(JsonNode payload, Instant occurredAt) {

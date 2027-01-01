@@ -25,7 +25,8 @@ import org.springframework.web.context.WebApplicationContext;
     "spring.datasource.username=sa",
     "spring.datasource.password=",
     "spring.jpa.hibernate.ddl-auto=create-drop",
-    "spring.flyway.enabled=false"
+    "spring.flyway.enabled=false",
+    "management.health.rabbit.enabled=false"
 })
 class AuthSecurityTests {
 

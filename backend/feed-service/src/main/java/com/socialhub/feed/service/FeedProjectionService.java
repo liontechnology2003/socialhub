@@ -11,6 +11,7 @@ import com.socialhub.feed.repository.FeedEntryRepository;
 import com.socialhub.feed.repository.ProcessedEventRepository;
 import java.time.Instant;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -65,8 +66,88 @@ public class FeedProjectionService {
     }
 
     @Transactional
+    public void onPostUpdated(UUID postId, UUID authorId, String audience, Instant eventAt) {
+        List<FeedEntry> existing = feedEntryRepository.findByPostId(postId);
+        if (existing.isEmpty()) {
+            // The post was never fanned out (unknown or already removed); nothing to reconcile.
+            return;
+        }
+        Instant postCreatedAt = existing.get(0).getPostCreatedAt();
+        Set<UUID> eligible = eligibleOwners(authorId, audience);
+        Instant now = Instant.now();
+
+        for (FeedEntry entry : existing) {
+            if (!eligible.contains(entry.getOwnerUserId())) {
+                feedEntryRepository.delete(entry);
+            }
+        }
+        Set<UUID> presentOwners = new LinkedHashSet<>();
+        for (FeedEntry entry : existing) {
+            presentOwners.add(entry.getOwnerUserId());
+        }
+        for (UUID ownerId : eligible) {
+            if (!presentOwners.contains(ownerId)) {
+                feedEntryRepository.save(
+                        new FeedEntry(UUID.randomUUID(), ownerId, postId, authorId, postCreatedAt, now));
+                advanceCheckpoint(ownerId, eventAt, now);
+            }
+        }
+    }
+
+    @Transactional
     public void onPostDeleted(UUID postId) {
         feedEntryRepository.deleteByPostId(postId);
+    }
+
+    /**
+     * Reconciles feed candidates when an account switches visibility. Existing
+     * feed edges are only created for accepted friendships/follows, so entries
+     * from accounts without a relationship are stale and are removed when the
+     * account becomes PRIVATE. Public accounts keep their edges; read-time
+     * re-authorization in Content Service remains authoritative (BR-24).
+     */
+    @Transactional
+    public void onProfilePrivacyChanged(UUID userId, String accountVisibility, Instant eventAt) {
+        if (!"PRIVATE".equalsIgnoreCase(accountVisibility)) {
+            return;
+        }
+        Instant now = Instant.now();
+        for (FeedEntry entry : feedEntryRepository.findByAuthorId(userId)) {
+            UUID ownerId = entry.getOwnerUserId();
+            if (ownerId.equals(userId)) {
+                continue;
+            }
+            if (!feedEdgeRepository.existsByOwnerUserIdAndAuthorId(ownerId, userId)) {
+                feedEntryRepository.delete(entry);
+            } else {
+                advanceCheckpoint(ownerId, eventAt, now);
+            }
+        }
+    }
+
+    /**
+     * Candidate owners for a post based on the author's current feed edges and
+     * the post audience. Used when an existing post's audience changes.
+     */
+    private Set<UUID> eligibleOwners(UUID authorId, String audience) {
+        Set<UUID> owners = new LinkedHashSet<>();
+        owners.add(authorId);
+        String normalized = audience == null ? "PUBLIC" : audience.toUpperCase();
+        if ("ONLY_ME".equals(normalized)) {
+            return owners;
+        }
+        for (FeedEdge edge : feedEdgeRepository.findByAuthorId(authorId)) {
+            boolean allowed =
+                    switch (normalized) {
+                        case "FRIENDS" -> edge.getRelationType() == RelationType.FRIEND;
+                        case "FOLLOWERS" -> edge.getRelationType() == RelationType.FOLLOW;
+                        default -> true;
+                    };
+            if (allowed) {
+                owners.add(edge.getOwnerUserId());
+            }
+        }
+        return owners;
     }
 
     @Transactional

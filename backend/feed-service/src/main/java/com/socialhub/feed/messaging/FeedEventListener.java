@@ -53,9 +53,20 @@ public class FeedEventListener {
                 Instant createdAt = createdAtText != null ? Instant.parse(createdAtText) : occurredAt;
                 projectionService.onPostPublished(postId, authorId, audience, createdAt, occurredAt);
             }
+            case "PostUpdated" -> {
+                UUID postId = UUID.fromString(requiredText(payload, "postId"));
+                UUID authorId = UUID.fromString(requiredText(payload, "authorId"));
+                String audience = optionalText(payload, "audience", "PUBLIC");
+                projectionService.onPostUpdated(postId, authorId, audience, occurredAt);
+            }
             case "PostDeleted" -> {
                 UUID postId = UUID.fromString(requiredText(payload, "postId"));
                 projectionService.onPostDeleted(postId);
+            }
+            case "ProfilePrivacyChanged" -> {
+                UUID userId = UUID.fromString(requiredText(payload, "userId"));
+                String accountVisibility = requiredText(payload, "accountVisibility");
+                projectionService.onProfilePrivacyChanged(userId, accountVisibility, occurredAt);
             }
             case "FriendshipEstablished" -> {
                 UUID userLowId = UUID.fromString(requiredText(payload, "userLowId"));

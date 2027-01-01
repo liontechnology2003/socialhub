@@ -26,7 +26,8 @@ public class GroupMessagingConfig {
                     "GroupMemberRemoved",
                     "GroupJoinRequested",
                     "GroupJoinRequestApproved",
-                    "GroupJoinRequestRejected");
+                    "GroupJoinRequestRejected",
+                    "GroupMembershipChanged");
 
     @Bean
     public Declarables groupMessagingDeclarables() {

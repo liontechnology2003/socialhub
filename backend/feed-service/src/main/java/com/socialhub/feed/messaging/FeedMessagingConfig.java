@@ -21,7 +21,9 @@ public class FeedMessagingConfig {
 
     private static final List<String> ROUTING_KEYS = List.of(
             "PostPublished",
+            "PostUpdated",
             "PostDeleted",
+            "ProfilePrivacyChanged",
             "FriendshipEstablished",
             "FriendshipRemoved",
             "FollowAccepted",

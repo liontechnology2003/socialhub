@@ -126,7 +126,8 @@ export class NotificationsPage {
         this.router.navigate(['/users', relatedEntityId]);
         break;
       case 'STORY':
-        this.router.navigate(['/stories', relatedEntityId]);
+        // Stories are viewed from the home story strip; there is no standalone story route.
+        this.router.navigate(['/']);
         break;
     }
   }

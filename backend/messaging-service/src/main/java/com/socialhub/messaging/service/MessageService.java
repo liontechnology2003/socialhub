@@ -7,9 +7,12 @@ import com.socialhub.messaging.domain.MessageType;
 import com.socialhub.messaging.repository.ConversationParticipantRepository;
 import com.socialhub.messaging.repository.ConversationRepository;
 import com.socialhub.messaging.repository.MessageRepository;
+import com.socialhub.platform.common.outbox.OutboxService;
 import com.socialhub.platform.common.security.CurrentUser;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,16 +32,19 @@ public class MessageService {
     private final ConversationParticipantRepository participantRepository;
     private final ConversationRepository conversationRepository;
     private final SimpMessagingTemplate messagingTemplate;
+    private final OutboxService outboxService;
 
     public MessageService(
             MessageRepository messageRepository,
             ConversationParticipantRepository participantRepository,
             ConversationRepository conversationRepository,
-            SimpMessagingTemplate messagingTemplate) {
+            SimpMessagingTemplate messagingTemplate,
+            OutboxService outboxService) {
         this.messageRepository = messageRepository;
         this.participantRepository = participantRepository;
         this.conversationRepository = conversationRepository;
         this.messagingTemplate = messagingTemplate;
+        this.outboxService = outboxService;
     }
 
     @Transactional
@@ -77,6 +83,23 @@ public class MessageService {
         Conversation conversation = conversationRepository.findById(conversationId).orElseThrow();
         conversation.touch();
         conversationRepository.save(conversation);
+
+        // Record MessageSent for each other participant in the same transaction so
+        // notification-service can notify recipients asynchronously (SRS §11.1).
+        // Private message bodies are intentionally omitted from the event payload.
+        for (ConversationParticipant recipient :
+                participantRepository.findByConversationId(conversationId)) {
+            if (recipient.getUserId().equals(senderId)) {
+                continue;
+            }
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("messageId", message.getId());
+            payload.put("conversationId", conversationId);
+            payload.put("senderId", senderId);
+            payload.put("recipientId", recipient.getUserId());
+            payload.put("createdAt", message.getCreatedAt());
+            outboxService.enqueue("MessageSent", message.getId(), payload);
+        }
 
         // Broadcast to WebSocket subscribers (both REST and WebSocket paths)
         broadcastMessage(message, senderId);

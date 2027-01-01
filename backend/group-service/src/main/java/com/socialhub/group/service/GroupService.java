@@ -10,11 +10,16 @@ import com.socialhub.group.domain.JoinRequestStatus;
 import com.socialhub.group.repository.GroupJoinRequestRepository;
 import com.socialhub.group.repository.GroupMemberRepository;
 import com.socialhub.group.repository.GroupRepository;
+import com.socialhub.platform.common.outbox.OutboxService;
 import com.socialhub.platform.common.security.CurrentUser;
+import com.socialhub.platform.common.web.ApiException;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,14 +30,17 @@ public class GroupService {
     private final GroupRepository groupRepository;
     private final GroupMemberRepository memberRepository;
     private final GroupJoinRequestRepository joinRequestRepository;
+    private final OutboxService outboxService;
 
     public GroupService(
             GroupRepository groupRepository,
             GroupMemberRepository memberRepository,
-            GroupJoinRequestRepository joinRequestRepository) {
+            GroupJoinRequestRepository joinRequestRepository,
+            OutboxService outboxService) {
         this.groupRepository = groupRepository;
         this.memberRepository = memberRepository;
         this.joinRequestRepository = joinRequestRepository;
+        this.outboxService = outboxService;
     }
 
     /* ---------- Groups ---------- */
@@ -53,6 +61,7 @@ public class GroupService {
 
         // Owner becomes OWNER member
         memberRepository.save(new GroupMember(group.getId(), ownerId, GroupRole.OWNER, now));
+        enqueueMembershipChanged(group.getId(), ownerId, GroupRole.OWNER, "CREATED");
         return group;
     }
 
@@ -74,12 +83,12 @@ public class GroupService {
         Group group =
                 groupRepository
                         .findById(groupId)
-                        .orElseThrow(() -> new IllegalArgumentException("Group not found: " + groupId));
+                        .orElseThrow(() -> groupNotFound(groupId));
 
         if (group.getVisibility() == GroupVisibility.PRIVATE
                 && !memberRepository.existsByGroupIdAndUserId(groupId, userId)
                 && !group.getOwnerId().equals(userId)) {
-            throw new IllegalArgumentException("You are not a member of group: " + groupId);
+            throw forbidden("You are not a member of group: " + groupId);
         }
         return group;
     }
@@ -88,7 +97,7 @@ public class GroupService {
     public Group getGroupById(UUID groupId) {
         return groupRepository
                 .findById(groupId)
-                .orElseThrow(() -> new IllegalArgumentException("Group not found: " + groupId));
+                .orElseThrow(() -> groupNotFound(groupId));
     }
 
     @Transactional
@@ -97,7 +106,7 @@ public class GroupService {
         UUID userId = CurrentUser.requireId();
         Group group = getGroupById(groupId);
         if (!group.getOwnerId().equals(userId)) {
-            throw new IllegalArgumentException("Only the group owner can update the group.");
+            throw forbidden("Only the group owner can update the group.");
         }
         group.setName(name);
         group.setDescription(description);
@@ -111,9 +120,13 @@ public class GroupService {
         UUID userId = CurrentUser.requireId();
         Group group = getGroupById(groupId);
         if (!group.getOwnerId().equals(userId)) {
-            throw new IllegalArgumentException("Only the group owner can delete the group.");
+            throw forbidden("Only the group owner can delete the group.");
         }
+        List<GroupMember> members = memberRepository.findByGroupId(groupId);
         groupRepository.delete(group);
+        for (GroupMember member : members) {
+            enqueueMembershipChanged(groupId, member.getUserId(), member.getRole(), "REMOVED");
+        }
     }
 
     /* ---------- Members ---------- */
@@ -131,14 +144,16 @@ public class GroupService {
         Group group = getGroupById(groupId);
         if (!group.getOwnerId().equals(userId)) {
             // Only OWNER can add members directly (ADMIN could too in a fuller impl)
-            throw new IllegalArgumentException("Only the group owner can add members.");
+            throw forbidden("Only the group owner can add members.");
         }
         if (memberRepository.existsByGroupIdAndUserId(groupId, userIdToAdd)) {
             throw new IllegalArgumentException("User is already a member of group: " + groupId);
         }
         Instant now = Instant.now();
         GroupMember member = new GroupMember(groupId, userIdToAdd, role, now);
-        return memberRepository.save(member);
+        member = memberRepository.save(member);
+        enqueueMembershipChanged(groupId, userIdToAdd, role, "ADDED");
+        return member;
     }
 
     @Transactional
@@ -146,12 +161,17 @@ public class GroupService {
         UUID userId = CurrentUser.requireId();
         Group group = getGroupById(groupId);
         if (!group.getOwnerId().equals(userId)) {
-            throw new IllegalArgumentException("Only the group owner can remove members.");
+            throw forbidden("Only the group owner can remove members.");
         }
         if (userIdToRemove.equals(group.getOwnerId())) {
             throw new IllegalArgumentException("Cannot remove the group owner.");
         }
+        GroupMember existing = memberRepository
+                .findById(new GroupMemberId(groupId, userIdToRemove))
+                .orElseThrow(
+                        () -> new IllegalArgumentException("User is not a member of group: " + groupId));
         memberRepository.deleteById(new GroupMemberId(groupId, userIdToRemove));
+        enqueueMembershipChanged(groupId, userIdToRemove, existing.getRole(), "REMOVED");
     }
 
     /* ---------- Join Requests ---------- */
@@ -165,7 +185,7 @@ public class GroupService {
                         .findByGroupAndUser(groupId, userId)
                         .stream()
                         .anyMatch(m -> m.getRole() == GroupRole.ADMIN || m.getRole() == GroupRole.OWNER)) {
-            throw new IllegalArgumentException("Only group admins can view join requests.");
+            throw forbidden("Only group admins can view join requests.");
         }
         return joinRequestRepository.findByGroupId(groupId);
     }
@@ -202,7 +222,7 @@ public class GroupService {
                         .findByGroupAndUser(groupId, userId)
                         .stream()
                         .anyMatch(m -> m.getRole() == GroupRole.ADMIN || m.getRole() == GroupRole.OWNER)) {
-            throw new IllegalArgumentException("Only group admins can decide join requests.");
+            throw forbidden("Only group admins can decide join requests.");
         }
 
         GroupJoinRequest request =
@@ -227,6 +247,7 @@ public class GroupService {
         if (decision == JoinRequestStatus.APPROVED) {
             Instant now = Instant.now();
             memberRepository.save(new GroupMember(groupId, request.getUserId(), GroupRole.MEMBER, now));
+            enqueueMembershipChanged(groupId, request.getUserId(), GroupRole.MEMBER, "APPROVED");
         }
 
         return request;
@@ -236,7 +257,26 @@ public class GroupService {
 
     private void ensureMembership(UUID groupId, UUID userId) {
         if (!memberRepository.existsByGroupIdAndUserId(groupId, userId)) {
-            throw new IllegalArgumentException("You are not a member of group: " + groupId);
+            throw forbidden("You are not a member of group: " + groupId);
         }
+    }
+
+    private static ApiException groupNotFound(UUID groupId) {
+        return new ApiException(
+                HttpStatus.NOT_FOUND, "GROUP_NOT_FOUND", "Group not found: " + groupId);
+    }
+
+    private static ApiException forbidden(String message) {
+        return new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", message);
+    }
+
+    private void enqueueMembershipChanged(
+            UUID groupId, UUID memberId, GroupRole role, String action) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("groupId", groupId);
+        payload.put("userId", memberId);
+        payload.put("role", role.name());
+        payload.put("action", action);
+        outboxService.enqueue("GroupMembershipChanged", groupId, payload);
     }
 }

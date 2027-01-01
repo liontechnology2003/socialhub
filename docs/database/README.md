@@ -128,6 +128,8 @@ Database conventions and migration notes (SRS §9).
   `content`, `related_entity_type`, `related_entity_id`, `read` (boolean),
   `created_at`, `read_at`; index on `(user_id, created_at DESC)` and partial
   index for unread notifications.
+- `processed_event` — `event_id` PK, `processed_at` (durable consumer
+  idempotency, added in `V2__processed_event.sql`).
 - `outbox_event` — transactional outbox table.
 
 ### `messaging_db` (messaging-service `V1__baseline.sql`)

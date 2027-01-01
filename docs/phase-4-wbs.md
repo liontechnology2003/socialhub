@@ -7,9 +7,9 @@ Source: `SocialHub_SRS.md` §5.3–5.4 (BR-23, BR-24, BR-27–BR-29), §6 FR-05�
 ## 1.0 Feed Service
 
 - [x] 1.1 Flyway schema (`feed_entry`, `feed_edge`, `feed_checkpoint`, `processed_event`)
-- [x] 1.2 Idempotent RabbitMQ consumer (`FeedEventListener`) subscribing to `PostPublished`, `PostDeleted`, `FriendshipEstablished`, `FriendshipRemoved`, `FollowAccepted`, `FollowRemoved`, `UserBlocked` with DLQ
+- [x] 1.2 Idempotent RabbitMQ consumer (`FeedEventListener`) subscribing to `PostPublished`, `PostUpdated`, `PostDeleted`, `ProfilePrivacyChanged`, `FriendshipEstablished`, `FriendshipRemoved`, `FollowAccepted`, `FollowRemoved`, `UserBlocked` with DLQ
 - [x] 1.3 Cursor-paginated chronological feed (`GET /api/v1/feed?limit=&cursor=`) re-authorizing every candidate post via Content Service (fail closed 503)
-- [x] 1.4 API/integration tests (`FeedApiTests`) verifying event-driven fan-out, duplicate-event idempotency, cursor stability, block cleanup, and Content Service re-authorization
+- [x] 1.4 API/integration tests (`FeedApiTests`) verifying event-driven fan-out, post audience reconcile (`PostUpdated`), privacy cleanup (`ProfilePrivacyChanged`), duplicate-event idempotency, cursor stability, block cleanup, and Content Service re-authorization
 
 ## 2.0 Story Service & Media Access
 

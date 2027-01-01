@@ -42,9 +42,9 @@ import org.springframework.web.context.WebApplicationContext;
 })
 class GroupIntegrationTests {
 
-    private static final String OWNER_SUBJECT = "user-owner-11111111-1111-1111-1111-111111111111";
-    private static final String MEMBER_SUBJECT = "user-member-22222222-2222-2222-2222-222222222222";
-    private static final String ADMIN_SUBJECT = "user-admin-33333333-3333-3333-3333-333333333333";
+    private static final String OWNER_SUBJECT = "11111111-1111-1111-1111-111111111111";
+    private static final String MEMBER_SUBJECT = "22222222-2222-2222-2222-222222222222";
+    private static final String ADMIN_SUBJECT = "33333333-3333-3333-3333-333333333333";
 
     @Autowired
     private WebApplicationContext context;
@@ -74,7 +74,9 @@ class GroupIntegrationTests {
                         .with(jwt().jwt(builder -> builder
                                 .subject(OWNER_SUBJECT)
                                 .issuer("socialhub-auth")
-                                .audience(Set.of("socialhub-api")))))
+                                .audience(Set.of("socialhub-api"))))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createBody))
                 .andExpect(status().isCreated())
                 .andReturn();
         JsonNode createJson = json(createResult);
@@ -125,7 +127,7 @@ class GroupIntegrationTests {
                 .andExpect(jsonPath("$.name").value("Dev Guild Updated"));
 
         // List members — owner should be the only member with OWNER role.
-        MvcResult membersResult = mockMvc.perform(get("/api/v1/groups/{groupId}/members")
+        MvcResult membersResult = mockMvc.perform(get("/api/v1/groups/{groupId}/members", groupId)
                         .with(jwt().jwt(builder -> builder
                                 .subject(OWNER_SUBJECT)
                                 .issuer("socialhub-auth")
@@ -249,6 +251,98 @@ class GroupIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"Hacked\",\"description\":\"hacked\",\"visibility\":\"PUBLIC\"}"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void membershipChangesEmitGroupMembershipChangedOutboxEvents() throws Exception {
+        UUID ownerId = UUID.randomUUID();
+        UUID memberId = UUID.randomUUID();
+        UUID requesterId = UUID.randomUUID();
+
+        MvcResult createResult = mockMvc.perform(post("/api/v1/groups")
+                        .with(jwt().jwt(builder -> builder
+                                .subject(ownerId.toString())
+                                .issuer("socialhub-auth")
+                                .audience(Set.of("socialhub-api"))))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Outbox Group\",\"description\":\"d\",\"visibility\":\"PUBLIC\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String groupId = json(createResult).get("id").asString();
+
+        // Owner membership on creation.
+        assertThat(membershipEvents(groupId)).hasSize(1);
+        JsonNode createdPayload = membershipPayloads(groupId).get(0);
+        assertThat(createdPayload.get("userId").asString()).isEqualTo(ownerId.toString());
+        assertThat(createdPayload.get("role").asString()).isEqualTo("OWNER");
+        assertThat(createdPayload.get("action").asString()).isEqualTo("CREATED");
+
+        // Direct add.
+        mockMvc.perform(post("/api/v1/groups/{groupId}/members", groupId)
+                        .with(jwt().jwt(builder -> builder
+                                .subject(ownerId.toString())
+                                .issuer("socialhub-auth")
+                                .audience(Set.of("socialhub-api"))))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"userId\":\"" + memberId + "\",\"role\":\"MEMBER\"}"))
+                .andExpect(status().isCreated());
+
+        // Join request approval.
+        MvcResult requestResult = mockMvc.perform(post("/api/v1/groups/{groupId}/join-requests", groupId)
+                        .with(jwt().jwt(builder -> builder
+                                .subject(requesterId.toString())
+                                .issuer("socialhub-auth")
+                                .audience(Set.of("socialhub-api"))))
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String requestId = json(requestResult).get("id").asString();
+        mockMvc.perform(post("/api/v1/groups/{groupId}/join-requests/{requestId}/decide", groupId, requestId)
+                        .with(jwt().jwt(builder -> builder
+                                .subject(ownerId.toString())
+                                .issuer("socialhub-auth")
+                                .audience(Set.of("socialhub-api"))))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"APPROVED\"}"))
+                .andExpect(status().isOk());
+
+        // Member removal.
+        mockMvc.perform(delete("/api/v1/groups/{groupId}/members/{userId}", groupId, memberId)
+                        .with(jwt().jwt(builder -> builder
+                                .subject(ownerId.toString())
+                                .issuer("socialhub-auth")
+                                .audience(Set.of("socialhub-api")))))
+                .andExpect(status().isNoContent());
+
+        var payloads = membershipPayloads(groupId);
+        assertThat(payloads)
+                .extracting(p -> p.get("action").asString())
+                .containsExactlyInAnyOrder("CREATED", "ADDED", "APPROVED", "REMOVED");
+        assertThat(payloads)
+                .anySatisfy(p -> {
+                    assertThat(p.get("action").asString()).isEqualTo("APPROVED");
+                    assertThat(p.get("userId").asString()).isEqualTo(requesterId.toString());
+                    assertThat(p.get("role").asString()).isEqualTo("MEMBER");
+                });
+    }
+
+    private java.util.List<String> membershipEvents(String groupId) {
+        return jdbcTemplate.queryForList(
+                "select envelope from outbox_event where event_type = 'GroupMembershipChanged' and aggregate_id = ?",
+                String.class,
+                UUID.fromString(groupId));
+    }
+
+    private java.util.List<JsonNode> membershipPayloads(String groupId) {
+        return membershipEvents(groupId).stream()
+                .map(raw -> {
+                    try {
+                        return objectMapper.readTree(raw).get("payload");
+                    } catch (Exception ex) {
+                        throw new RuntimeException(ex);
+                    }
+                })
+                .toList();
     }
 
     @Test
