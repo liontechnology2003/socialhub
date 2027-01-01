@@ -23,8 +23,11 @@ public class Message {
     @Column(name = "sender_id", nullable = false)
     private UUID senderId;
 
-    @Column(name = "content", nullable = false, length = 4000)
+    @Column(name = "content", length = 4000)
     private String content;
+
+    @Column(name = "media_id")
+    private UUID mediaId;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "message_type", nullable = false)
@@ -59,6 +62,8 @@ public class Message {
     public UUID getConversationId() { return conversationId; }
     public UUID getSenderId() { return senderId; }
     public String getContent() { return content; }
+    public UUID getMediaId() { return mediaId; }
+    public void setMediaId(UUID mediaId) { this.mediaId = mediaId; }
     public MessageType getMessageType() { return messageType; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getEditedAt() { return editedAt; }

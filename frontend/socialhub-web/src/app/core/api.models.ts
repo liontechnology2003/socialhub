@@ -306,8 +306,9 @@ export interface MessageItem {
   id: string;
   conversationId: string;
   senderId: string;
-  content: string;
+  content: string | null;
   messageType: string;
+  mediaId: string | null;
   createdAt: string;
   editedAt: string | null;
 }
@@ -330,7 +331,9 @@ export interface CreateConversationRequest {
 }
 
 export interface SendMessageRequest {
-  content: string;
+  content?: string | null;
+  mediaId?: string | null;
+  caption?: string | null;
 }
 
 export interface ApiErrorBody {
@@ -406,8 +409,9 @@ export interface WebSocketMessage {
   senderUsername?: string | null;
   senderDisplayName?: string | null;
   senderAvatarMediaId?: string | null;
-  content: string;
+  content: string | null;
   type: string;
+  mediaId?: string | null;
   createdAt: string;
   status: 'SENT' | 'DELIVERED' | 'READ' | 'ERROR';
 }
@@ -427,8 +431,10 @@ export interface TypingIndicator {
 
 export interface SendMessageWsRequest {
   conversationId: string;
-  content: string;
+  content?: string | null;
   tempId: string;
+  mediaId?: string | null;
+  caption?: string | null;
 }
 
 export interface MarkReadWsRequest {

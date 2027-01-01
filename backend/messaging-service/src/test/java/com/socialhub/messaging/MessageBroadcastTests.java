@@ -9,6 +9,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.socialhub.messaging.client.MediaClient;
 import com.socialhub.messaging.client.RelationshipClient;
 import com.socialhub.messaging.MessagingDestinations;
 import com.socialhub.messaging.client.RelationshipClient.RelationshipContext;
@@ -28,6 +29,9 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
 class MessageBroadcastTests {
 
     @Test
@@ -38,6 +42,7 @@ class MessageBroadcastTests {
         SimpMessagingTemplate messagingTemplate = mock(SimpMessagingTemplate.class);
         OutboxService outboxService = mock(OutboxService.class);
         RelationshipClient relationshipClient = mock(RelationshipClient.class);
+        MediaClient mediaClient = mock(MediaClient.class);
         MessageService service = new MessageService(
                 messageRepository,
                 participantRepository,
@@ -45,6 +50,7 @@ class MessageBroadcastTests {
                 messagingTemplate,
                 outboxService,
                 relationshipClient,
+                mediaClient,
                 2000);
 
         UUID conversationId = UUID.randomUUID();

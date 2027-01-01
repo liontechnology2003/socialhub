@@ -28,6 +28,7 @@ export type IconName =
   | 'log-out'
   | 'message'
   | 'more'
+  | 'paperclip'
   | 'plus'
   | 'refresh'
   | 'search'
@@ -214,6 +215,10 @@ export type IconName =
           <path d="M3 6h18" />
           <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
           <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+        }
+        @case ('paperclip') {
+          <path d="M21.44 11.05a1 1 0 0 1 0 1.41l-5.66 5.66a1 1 0 0 1-1.41 0l-5.66-5.66a1 1 0 0 1 1.41-1.41L11 16.59l5.03-5.03a1 1 0 0 1 1.41 0l5.66 5.66Z" />
+          <path d="M15.5 5.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Z" />
         }
         @case ('send') {
           <path d="m22 2-7 20-4-9-9-4Z" />

@@ -31,6 +31,7 @@ function message(id: string, senderId: string, createdAt: string, content: strin
     senderId,
     content,
     messageType: 'TEXT',
+    mediaId: null,
     createdAt,
     editedAt: null,
   };

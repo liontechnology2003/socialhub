@@ -2,6 +2,7 @@ package com.socialhub.messaging.web;
 
 import com.socialhub.messaging.MessagingDestinations;
 import com.socialhub.messaging.client.CurrentBearerToken;
+import com.socialhub.messaging.domain.Message;
 import com.socialhub.messaging.interceptor.JwtHandshakeInterceptor;
 import com.socialhub.messaging.service.MessageService;
 import java.security.Principal;
@@ -51,6 +52,7 @@ public class MessageWebSocketController {
     /**
      * Send a new message to a conversation.
      * Broadcasts once to each participant's user queue.
+     * Supports both text messages (content) and media messages (mediaId + optional caption).
      */
     @MessageMapping("/chat.sendMessage")
     public void sendMessage(@Payload SendMessageRequest request, Principal principal) {
@@ -59,7 +61,19 @@ public class MessageWebSocketController {
             log.warn("Rejected empty WebSocket message request from user {}", senderId);
             return;
         }
-        if (request.conversationId() == null || request.content() == null || request.content().isBlank()) {
+        if (request.conversationId() == null) {
+            if (request.tempId() != null) {
+                messagingTemplate.convertAndSend(
+                        MessagingDestinations.userAck(senderId),
+                        new MessageAck(request.tempId(), null, "ERROR"));
+            }
+            return;
+        }
+
+        boolean isMediaMessage = request.mediaId() != null;
+        boolean isTextMessage = request.content() != null && !request.content().isBlank();
+
+        if (!isMediaMessage && !isTextMessage) {
             if (request.tempId() != null) {
                 messagingTemplate.convertAndSend(
                         MessagingDestinations.userAck(senderId),
@@ -70,8 +84,14 @@ public class MessageWebSocketController {
 
         CurrentBearerToken.set(authorization(principal));
         try {
-            var message = messageService.sendMessageForUser(
-                    senderId, request.conversationId(), request.content());
+            Message message;
+            if (isMediaMessage) {
+                message = messageService.sendMediaMessage(
+                        senderId, request.conversationId(), request.mediaId(), request.caption());
+            } else {
+                message = messageService.sendMessageForUser(
+                        senderId, request.conversationId(), request.content());
+            }
 
             // Send ACK to sender with tempId for deduplication
             if (request.tempId() != null) {
@@ -80,7 +100,8 @@ public class MessageWebSocketController {
                         new MessageAck(request.tempId(), message.getId(), "SENT"));
             }
 
-            log.debug("Message sent via WebSocket: conversationId={}, messageId={}", request.conversationId(), message.getId());
+            log.debug("Message sent via WebSocket: conversationId={}, messageId={}, media={}",
+                    request.conversationId(), message.getId(), isMediaMessage);
         } catch (Exception ex) {
             log.warn("Failed to send message via WebSocket: {}", ex.getMessage());
             if (request.tempId() != null) {
@@ -178,6 +199,7 @@ public class MessageWebSocketController {
                         null, // avatarMediaId
                         m.getContent(),
                         m.getMessageType().name(),
+                        m.getMediaId(),
                         m.getCreatedAt(),
                         "SENT"))
                 .toList();
@@ -185,7 +207,12 @@ public class MessageWebSocketController {
 
     // ===== Request/Response Records =====
 
-    public record SendMessageRequest(UUID conversationId, String content, String tempId) {}
+    public record SendMessageRequest(
+            UUID conversationId,
+            String content,
+            String tempId,
+            UUID mediaId,
+            String caption) {}
 
     public record JoinConversationRequest(UUID conversationId) {}
 
@@ -204,6 +231,7 @@ public class MessageWebSocketController {
             String senderAvatarMediaId,
             String content,
             String type,
+            UUID mediaId,
             Instant createdAt,
             String status) {}
 

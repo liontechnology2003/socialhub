@@ -215,7 +215,20 @@
                   }
                   <div class="ig-msg-stack">
                     <div class="ig-msg-bubble">
-                      <p class="ig-msg-text">{{ msg.content }}</p>
+                      @if (msg.messageType === 'MEDIA' && msg.mediaId) {
+                        <div class="ig-msg-media">
+                          @if (isImageMessage(msg)) {
+                            <img [src]="getMediaUrlById(msg.mediaId!)" alt="Shared image" (click)="openMediaViewer(msg.mediaId!)" />
+                          } @else if (isVideoMessage(msg)) {
+                            <video [src]="getMediaUrlById(msg.mediaId!)" controls muted></video>
+                          }
+                          @if (msg.content) {
+                            <p class="ig-msg-text ig-msg-caption">{{ msg.content }}</p>
+                          }
+                        </div>
+                      } @else {
+                        <p class="ig-msg-text">{{ msg.content }}</p>
+                      }
                     </div>
                     @if (msg.failed) {
                       <div class="ig-msg-meta">
@@ -240,16 +253,61 @@
           </div>
 
           <form class="ig-thread-compose" (submit)="$event.preventDefault(); onSubmitMessage(composer)">
-            <textarea
-              #composer
-              class="ig-composer-input"
-              placeholder="Message..."
-              aria-label="Message"
-              rows="1"
-              (input)="onComposerInput(composer)"
-              (keydown.enter)="onKeydownEnter($event, composer)"
-            ></textarea>
-            <button type="submit" class="ig-send-btn" [disabled]="!composer.value.trim()" aria-label="Send message">
+            <input
+              #fileInput
+              type="file"
+              accept="image/*,video/*"
+              (change)="onFileSelected($event)"
+              class="sr-only"
+              aria-label="Attach media"
+            />
+            <div class="ig-compose-toolbar">
+              <button
+                type="button"
+                class="ig-compose-btn"
+                (click)="triggerFileInput()"
+                aria-label="Attach photo or video"
+                [disabled]="attaching()"
+              >
+                <app-icon name="paperclip" [size]="22" />
+              </button>
+            </div>
+            
+            @if (attachmentPreview(); as media) {
+              <div class="ig-attachment-preview">
+                @if (media.mimeType?.startsWith('image/')) {
+                  <img [src]="getMediaUrl(media)" alt="Attachment preview" />
+                } @else if (media.mimeType?.startsWith('video/')) {
+                  <video [src]="getMediaUrl(media)" muted></video>
+                }
+                <button
+                  type="button"
+                  class="ig-attachment-remove"
+                  (click)="removeAttachment()"
+                  aria-label="Remove attachment"
+                >
+                  <app-icon name="x" [size]="16" />
+                </button>
+              </div>
+            }
+            
+            @if (attachmentError(); as err) {
+              <div class="ig-attachment-error" role="alert">{{ err }}</div>
+            }
+            
+            <div class="ig-compose-input-wrapper">
+              <textarea
+                #composer
+                class="ig-composer-input"
+                placeholder="Message..."
+                aria-label="Message"
+                rows="1"
+                (input)="onComposerInput(composer)"
+                (keydown.enter)="onKeydownEnter($event, composer)"
+              ></textarea>
+            </div>
+            
+            <button type="submit" class="ig-send-btn" [disabled]="!composer.value.trim() && !attachmentPreview()" aria-label="Send message">
               <app-icon name="send" [size]="20" />
             </button>
           </form>

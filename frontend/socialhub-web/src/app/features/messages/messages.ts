@@ -4,6 +4,7 @@ import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, debounceTime, finalize, map, of, switchMap } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
+import { MediaService } from '../../core/media.service';
 import { ProfileService } from '../../core/profile.service';
 import { SocialGraphService } from '../../core/social-graph.service';
 import { MessagingService } from '../../core/messaging.service';
@@ -12,8 +13,10 @@ import {
   ConversationSummary,
   MessageCursorResponse,
   MessageItem,
+  MediaAsset,
   PublicProfile,
   ReadReceipt,
+  SendMessageWsRequest,
   TypingIndicator,
   WebSocketMessage,
 } from '../../core/api.models';
@@ -23,6 +26,7 @@ import { getAvatarTone, getInitials, formatRelativeTime } from '../../shared/ava
 interface ChatMessage extends MessageItem {
   pending?: boolean;
   failed?: boolean;
+  mediaId: string | null;
 }
 
 interface ComposeUser {
@@ -41,6 +45,7 @@ export class MessagesPage {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly auth = inject(AuthService);
+  private readonly mediaService = inject(MediaService);
   private readonly profileService = inject(ProfileService);
   private readonly social = inject(SocialGraphService);
   private readonly messaging = inject(MessagingService);
@@ -54,6 +59,7 @@ export class MessagesPage {
   private readonly messagesScroller = viewChild<ElementRef<HTMLDivElement>>('messagesScroller');
   private readonly messagesEnd = viewChild<ElementRef<HTMLDivElement>>('messagesEnd');
   private readonly composeSearchInput = viewChild<ElementRef<HTMLInputElement>>('composeSearchInput');
+  private readonly fileInput = viewChild<ElementRef<HTMLInputElement>>('fileInput');
 
   // Inbox state
   protected readonly conversations = this.inbox.conversations;
@@ -123,6 +129,12 @@ export class MessagesPage {
   protected readonly composeCreating = signal(false);
   protected readonly composeError = signal<string | null>(null);
   private lastFocusedElement: HTMLElement | null = null;
+
+  // Attachment state
+  protected readonly attaching = signal(false);
+  protected readonly attachmentPreview = signal<MediaAsset | null>(null);
+  protected readonly attachmentError = signal<string | null>(null);
+  private pendingMedia: MediaAsset | null = null;
 
   // Computed views
   protected readonly selectedConversation = computed(() => {
@@ -596,7 +608,7 @@ export class MessagesPage {
       lastMessage: {
         id: message.id,
         senderId: message.senderId,
-        content: message.content,
+        content: message.content ?? '',
         createdAt: message.createdAt,
       },
       unreadCount: 0,
@@ -612,6 +624,7 @@ export class MessagesPage {
       senderId: message.senderId,
       content: message.content,
       messageType: message.type as MessageItem['messageType'],
+      mediaId: message.mediaId ?? null,
       createdAt: message.createdAt,
       editedAt: null,
     };
@@ -690,6 +703,7 @@ export class MessagesPage {
       senderId: user.id,
       content: trimmed,
       messageType: 'TEXT',
+      mediaId: null,
       createdAt: new Date().toISOString(),
       editedAt: null,
       pending: true,
@@ -716,7 +730,7 @@ export class MessagesPage {
   protected retryMessage(message: ChatMessage): void {
     if (!message.failed) return;
     this.messages.update((list) => list.filter((m) => m.id !== message.id));
-    this.sendMessage(message.content);
+    this.sendMessage(message.content ?? '');
   }
 
   // --- Composer ---------------------------------------------------------------
@@ -785,11 +799,132 @@ export class MessagesPage {
 
   protected onSubmitMessage(composer: HTMLTextAreaElement): void {
     const content = composer.value.trim();
-    if (!content) return;
+    if (!content && !this.pendingMedia) return;
     composer.value = '';
     this.autoGrow(composer);
     this.stopTyping();
-    this.sendMessage(content);
+    
+    if (this.pendingMedia) {
+      this.sendMediaMessage(this.pendingMedia.id, content || null);
+      this.clearAttachment();
+    } else {
+      this.sendMessage(content);
+    }
+  }
+
+  // --- Attachment handling ----------------------------------------------------
+
+  protected triggerFileInput(): void {
+    this.fileInput()?.nativeElement.click();
+  }
+
+  protected onFileSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    
+    // Validate file type (images and videos)
+    if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) {
+      this.attachmentError.set('Please select an image or video file.');
+      input.value = '';
+      return;
+    }
+    
+    // Validate file size (max 50MB)
+    const maxSize = 50 * 1024 * 1024;
+    if (file.size > maxSize) {
+      this.attachmentError.set('File size must be less than 50MB.');
+      input.value = '';
+      return;
+    }
+    
+    this.attachmentError.set(null);
+    this.attaching.set(true);
+    
+    this.mediaService.uploadImage(file).subscribe({
+      next: (media) => {
+        this.pendingMedia = media;
+        this.attachmentPreview.set(media);
+        this.attaching.set(false);
+      },
+      error: (err) => {
+        this.attachmentError.set('Failed to upload file. Please try again.');
+        this.attaching.set(false);
+        console.error('Media upload failed:', err);
+      },
+    });
+    
+    input.value = '';
+  }
+
+  protected removeAttachment(): void {
+    this.pendingMedia = null;
+    this.attachmentPreview.set(null);
+    this.attachmentError.set(null);
+  }
+
+  private clearAttachment(): void {
+    this.pendingMedia = null;
+    this.attachmentPreview.set(null);
+    this.attachmentError.set(null);
+  }
+
+  /** Builds a media URL for preview. Uses the media service's public URL pattern. */
+  protected getMediaUrl(media: MediaAsset): string {
+    // Media service serves files at /api/v1/media/{mediaId}
+    return `/api/v1/media/${media.id}`;
+  }
+
+  /** Builds a media URL by media ID. */
+  protected getMediaUrlById(mediaId: string): string {
+    return `/api/v1/media/${mediaId}`;
+  }
+
+  /** Checks if a message is an image media message. */
+  protected isImageMessage(msg: ChatMessage): boolean {
+    return msg.messageType === 'MEDIA' && msg.mediaId !== null;
+  }
+
+  /** Checks if a message is a video media message. 
+   * For now we treat all media as images; video detection would need mime type from message. */
+  protected isVideoMessage(msg: ChatMessage): boolean {
+    return false; // Would need mime type info
+  }
+
+  /** Opens a media viewer (could be a modal in the future). */
+  protected openMediaViewer(mediaId: string): void {
+    window.open(`/api/v1/media/${mediaId}`, '_blank');
+  }
+
+  private sendMediaMessage(mediaId: string, caption: string | null): void {
+    const convId = this.selectedConversationId();
+    const user = this.auth.currentUser();
+    if (!convId || !user) return;
+    
+    const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const optimistic: ChatMessage = {
+      id: tempId,
+      conversationId: convId,
+      senderId: user.id,
+      content: caption,
+      messageType: 'MEDIA',
+      mediaId: mediaId,
+      createdAt: new Date().toISOString(),
+      editedAt: null,
+      pending: true,
+    };
+    this.messages.update((list) => [...list, optimistic]);
+    this.stickToBottom = true;
+
+    const request: SendMessageWsRequest = {
+      conversationId: convId,
+      content: caption || null,
+      tempId,
+      mediaId: mediaId,
+      caption: caption || null,
+    };
+    
+    this.messaging.sendMessageWs(request);
   }
 
   // --- Inbox filtering --------------------------------------------------------

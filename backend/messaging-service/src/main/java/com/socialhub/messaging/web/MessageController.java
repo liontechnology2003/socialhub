@@ -54,7 +54,12 @@ public class MessageController {
     @PostMapping
     public ResponseEntity<MessageResponse> send(
             @PathVariable UUID conversationId, @RequestBody SendMessageRequest request) {
-        Message message = service.sendMessage(conversationId, request == null ? null : request.content());
+        Message message;
+        if (request != null && request.mediaId() != null) {
+            message = service.sendMediaMessage(CurrentUser.requireId(), conversationId, request.mediaId(), request.caption());
+        } else {
+            message = service.sendMessage(conversationId, request == null ? null : request.content());
+        }
         return ResponseEntity.status(HttpStatus.CREATED).body(MessageResponse.from(message));
     }
 

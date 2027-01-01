@@ -70,7 +70,7 @@ export class MessagingInboxService {
           lastMessage: {
             id: msg.id,
             senderId: msg.senderId,
-            content: msg.content,
+            content: msg.content ?? '',
             createdAt: msg.createdAt,
           },
           unreadCount:

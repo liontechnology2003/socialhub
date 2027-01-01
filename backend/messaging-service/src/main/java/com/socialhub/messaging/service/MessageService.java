@@ -1,6 +1,7 @@
 package com.socialhub.messaging.service;
 
 import com.socialhub.messaging.MessagingDestinations;
+import com.socialhub.messaging.client.MediaClient;
 import com.socialhub.messaging.client.RelationshipClient;
 import com.socialhub.messaging.domain.Conversation;
 import com.socialhub.messaging.domain.ConversationParticipant;
@@ -41,6 +42,7 @@ public class MessageService {
     private final SimpMessagingTemplate messagingTemplate;
     private final OutboxService outboxService;
     private final RelationshipClient relationshipClient;
+    private final MediaClient mediaClient;
     private final int maxMessageLength;
 
     public MessageService(
@@ -50,6 +52,7 @@ public class MessageService {
             SimpMessagingTemplate messagingTemplate,
             OutboxService outboxService,
             RelationshipClient relationshipClient,
+            MediaClient mediaClient,
             @Value("${socialhub.messaging.max-message-length:2000}") int maxMessageLength) {
         this.messageRepository = messageRepository;
         this.participantRepository = participantRepository;
@@ -57,6 +60,7 @@ public class MessageService {
         this.messagingTemplate = messagingTemplate;
         this.outboxService = outboxService;
         this.relationshipClient = relationshipClient;
+        this.mediaClient = mediaClient;
         this.maxMessageLength = maxMessageLength;
     }
 
@@ -117,6 +121,69 @@ public class MessageService {
         return message;
     }
 
+    @Transactional
+    public Message sendMediaMessage(UUID senderId, UUID conversationId, UUID mediaId, String caption) {
+        Instant now = Instant.now();
+
+        Conversation conversation = requireConversation(conversationId);
+        ConversationParticipant participant = participantRepository
+                .findByConversationAndUser(conversationId, senderId)
+                .orElseThrow(MessagingErrors::conversationNotFound);
+        List<ConversationParticipant> participants = participantRepository.findByConversationId(conversationId);
+        enforceNotBlocked(senderId, participants);
+
+        // Validate media ownership and readiness
+        if (!mediaClient.validateMedia(mediaId, senderId)) {
+            throw MessagingErrors.validation("Invalid media.", "mediaId: media not found, not ready, or not owned by sender");
+        }
+
+        String content = caption != null ? caption.trim() : "";
+        if (content.length() > maxMessageLength) {
+            throw MessagingErrors.validation(
+                    "Invalid caption.",
+                    "caption: must be at most " + maxMessageLength + " characters");
+        }
+
+        Message message = new Message(
+                UUID.randomUUID(),
+                conversationId,
+                senderId,
+                content.isEmpty() ? null : content,
+                MessageType.MEDIA,
+                now,
+                null);
+        message.setMediaId(mediaId);
+        message = messageRepository.save(message);
+
+        // Mark the conversation as read up to the sender's own message.
+        participant.advanceRead(now, message.getId());
+        participantRepository.save(participant);
+
+        // Update conversation's updatedAt for inbox ordering.
+        conversation.touch();
+        conversationRepository.save(conversation);
+
+        // Record MessageSent for each other participant
+        for (ConversationParticipant recipient : participants) {
+            if (recipient.getUserId().equals(senderId)) {
+                continue;
+            }
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("messageId", message.getId());
+            payload.put("conversationId", conversationId);
+            payload.put("senderId", senderId);
+            payload.put("recipientId", recipient.getUserId());
+            payload.put("createdAt", message.getCreatedAt());
+            payload.put("mediaId", mediaId);
+            outboxService.enqueue("MessageSent", message.getId(), payload);
+        }
+
+        // Deliver once per participant via their user queue
+        broadcastMessage(message, senderId, participants);
+
+        return message;
+    }
+
     private String normalizeContent(String content) {
         if (content == null || content.isBlank()) {
             throw MessagingErrors.validation("Invalid message.", "content: must not be blank");
@@ -163,6 +230,7 @@ public class MessageService {
                     senderId,
                     message.getContent(),
                     message.getMessageType().name(),
+                    message.getMediaId(),
                     message.getCreatedAt(),
                     "SENT");
 
@@ -192,6 +260,7 @@ public class MessageService {
             UUID senderId,
             String content,
             String type,
+            UUID mediaId,
             Instant createdAt,
             String status) {}
 

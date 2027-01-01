@@ -11,6 +11,7 @@ public record MessageResponse(
         UUID senderId,
         String content,
         String messageType,
+        UUID mediaId,
         Instant createdAt,
         Instant editedAt) {
 
@@ -21,6 +22,7 @@ public record MessageResponse(
                 m.getSenderId(),
                 m.getContent(),
                 m.getMessageType().name(),
+                m.getMediaId(),
                 m.getCreatedAt(),
                 m.getEditedAt());
     }
