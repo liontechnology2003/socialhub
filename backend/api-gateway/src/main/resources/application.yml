@@ -6,6 +6,13 @@ spring:
     name: api-gateway
   cloud:
     gateway:
+      httpclient:
+        connect-timeout: 5000
+        response-timeout: 10s
+        # Disable DNS caching to avoid stale IPs when services restart
+        dns:
+          cache-max-age: 0
+          cache-timeout: 0
       server:
         webflux:
           routes:
