@@ -6,6 +6,7 @@ import {
   ConversationResponse,
   ConversationSummary,
   CreateConversationRequest,
+  MessageCursorResponse,
   MessageItem,
   MessagePageResponse,
   SendMessageRequest,
@@ -14,6 +15,7 @@ import {
   MessageAck,
   TypingIndicator,
   MarkReadWsRequest,
+  ReadReceipt,
 } from './api.models';
 
 /** Client for the messaging REST API with WebSocket real-time support. */
@@ -39,6 +41,22 @@ export class MessagingService {
     const params = new HttpParams().set('page', page).set('size', size);
     return this.http.get<MessagePageResponse>(
       `/api/v1/conversations/${encodeURIComponent(conversationId)}/messages`,
+      { params },
+    );
+  }
+
+  /** Cursor-based history, newest-first. Pass the previous nextCursor as `before`. */
+  listMessagesCursor(
+    conversationId: string,
+    before: string | null = null,
+    limit = 50,
+  ): Observable<MessageCursorResponse> {
+    let params = new HttpParams().set('limit', limit);
+    if (before) {
+      params = params.set('before', before);
+    }
+    return this.http.get<MessageCursorResponse>(
+      `/api/v1/conversations/${encodeURIComponent(conversationId)}/messages/cursor`,
       { params },
     );
   }
@@ -87,9 +105,10 @@ export class MessagingService {
     this.ws.send('/app/chat.typing', { conversationId, isTyping });
   }
 
-  /** Mark messages as read via WebSocket. */
-  markReadWs(conversationId: string): void {
-    this.ws.send('/app/chat.read', { conversationId });
+  /** Mark messages as read via WebSocket (latest visible message when omitted). */
+  markReadWs(conversationId: string, messageId?: string | null): void {
+    const request: MarkReadWsRequest = { conversationId, messageId: messageId ?? null };
+    this.ws.send('/app/chat.read', request);
   }
 
   /** Subscribe to conversation messages. Returns unsubscribe function. */
@@ -103,6 +122,11 @@ export class MessagingService {
   /** Subscribe to typing indicators for a conversation. */
   subscribeToTyping(conversationId: string, callback: (indicator: TypingIndicator) => void): () => void {
     return this.ws.subscribe(`/topic/conversation.${conversationId}.typing`, callback);
+  }
+
+  /** Subscribe to read receipts for a conversation. */
+  subscribeToReadReceipts(conversationId: string, callback: (receipt: ReadReceipt) => void): () => void {
+    return this.ws.subscribe(`/topic/conversation.${conversationId}.read`, callback);
   }
 
   /** Subscribe to cross-conversation message updates. */

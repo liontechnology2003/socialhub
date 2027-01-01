@@ -1,5 +1,7 @@
 package com.socialhub.messaging.web;
 
+import com.socialhub.messaging.MessagingDestinations;
+import com.socialhub.messaging.client.CurrentBearerToken;
 import com.socialhub.messaging.interceptor.JwtHandshakeInterceptor;
 import com.socialhub.messaging.service.MessageService;
 import java.security.Principal;
@@ -20,15 +22,17 @@ import org.springframework.stereotype.Controller;
  *
  * Client-to-server destinations (prefixed with /app):
  * - /app/chat.sendMessage - Send a new message
- * - /app/chat.join - Join a conversation (subscribe to its topic)
+ * - /app/chat.join - Join a conversation (requires membership)
  * - /app/chat.leave - Leave a conversation
- * - /app/chat.typing - Typing indicator
- * - /app/chat.read - Mark messages as read
+ * - /app/chat.typing - Typing indicator (requires membership)
+ * - /app/chat.read - Mark messages as read up to an optional messageId
  *
- * Server-to-client destinations (prefixed with /topic, /user):
- * - /topic/conversation.{conversationId} - New messages in conversation
+ * Server-to-client destinations (clients subscribe to /user/queue/** which is
+ * mapped by JwtHandshakeInterceptor to /topic/user.{userId}.** on the broker):
+ * - /user/queue/messages - Single delivery of new messages per participant
+ * - /topic/conversation.{conversationId} - Authorized conversation topic (no new-message broadcast)
  * - /topic/conversation.{conversationId}.typing - Typing indicators
- * - /user/queue/messages - Cross-conversation updates (new conversation, etc.)
+ * - /topic/conversation.{conversationId}.read - Read receipts
  * - /user/queue/messages.ack - Message send acknowledgment
  */
 @Controller
@@ -46,7 +50,7 @@ public class MessageWebSocketController {
 
     /**
      * Send a new message to a conversation.
-     * Broadcasts to all participants subscribed to the conversation topic.
+     * Broadcasts once to each participant's user queue.
      */
     @MessageMapping("/chat.sendMessage")
     public void sendMessage(@Payload SendMessageRequest request, Principal principal) {
@@ -57,23 +61,22 @@ public class MessageWebSocketController {
         }
         if (request.conversationId() == null || request.content() == null || request.content().isBlank()) {
             if (request.tempId() != null) {
-                messagingTemplate.convertAndSendToUser(
-                        senderId.toString(),
-                        "/queue/messages.ack",
+                messagingTemplate.convertAndSend(
+                        MessagingDestinations.userAck(senderId),
                         new MessageAck(request.tempId(), null, "ERROR"));
             }
             return;
         }
 
+        CurrentBearerToken.set(authorization(principal));
         try {
             var message = messageService.sendMessageForUser(
                     senderId, request.conversationId(), request.content());
 
             // Send ACK to sender with tempId for deduplication
             if (request.tempId() != null) {
-                messagingTemplate.convertAndSendToUser(
-                        senderId.toString(),
-                        "/queue/messages.ack",
+                messagingTemplate.convertAndSend(
+                        MessagingDestinations.userAck(senderId),
                         new MessageAck(request.tempId(), message.getId(), "SENT"));
             }
 
@@ -81,11 +84,12 @@ public class MessageWebSocketController {
         } catch (Exception ex) {
             log.warn("Failed to send message via WebSocket: {}", ex.getMessage());
             if (request.tempId() != null) {
-                messagingTemplate.convertAndSendToUser(
-                        senderId.toString(),
-                        "/queue/messages.ack",
+                messagingTemplate.convertAndSend(
+                        MessagingDestinations.userAck(senderId),
                         new MessageAck(request.tempId(), null, "ERROR"));
             }
+        } finally {
+            CurrentBearerToken.clear();
         }
     }
 
@@ -140,14 +144,13 @@ public class MessageWebSocketController {
         UUID userId = userId(principal);
 
         try {
-            int count = messageService.markReadForUser(userId, request.conversationId());
-
-            var response = new MarkReadResponse(request.conversationId(), userId, count);
-            messagingTemplate.convertAndSend(
-                    "/topic/conversation." + request.conversationId() + ".read",
-                    response);
-
-            log.debug("Marked {} messages as read in conversation {} by user {}", count, request.conversationId(), userId);
+            var result = messageService.markReadForUser(
+                    userId, request.conversationId(), request.messageId());
+            log.debug(
+                    "Marked conversation {} read through message {} for user {}",
+                    request.conversationId(),
+                    result.messageId(),
+                    userId);
         } catch (Exception ex) {
             log.warn("Failed to mark messages as read: {}", ex.getMessage());
         }
@@ -190,7 +193,7 @@ public class MessageWebSocketController {
 
     public record TypingIndicatorRequest(UUID conversationId, boolean isTyping) {}
 
-    public record MarkReadRequest(UUID conversationId) {}
+    public record MarkReadRequest(UUID conversationId, UUID messageId) {}
 
     public record WebSocketMessageResponse(
             UUID id,
@@ -212,8 +215,6 @@ public class MessageWebSocketController {
             String username,
             boolean isTyping) {}
 
-    public record MarkReadResponse(UUID conversationId, UUID userId, int count) {}
-
     private static UUID userId(Principal principal) {
         if (principal == null) {
             throw new IllegalArgumentException("Authentication required");
@@ -227,5 +228,12 @@ public class MessageWebSocketController {
             return stompPrincipal.username();
         }
         return principal.getName();
+    }
+
+    private static String authorization(Principal principal) {
+        if (principal instanceof JwtHandshakeInterceptor.StompPrincipal stompPrincipal) {
+            return stompPrincipal.authorization();
+        }
+        return null;
     }
 }

@@ -27,10 +27,10 @@ consumer deliveries are retried and then dead-lettered to
 | `ProfilePrivacyChanged` | profile-service | Yes | feed-service | Feed reconciles candidate entries when an account switches visibility; social-graph-service evaluates privacy at read/request time (fail closed) and notification-service does not notify privacy changes. |
 | `FriendRequestCreated` | social-graph-service | Yes | notification-service (`FRIEND_REQUEST`) | — |
 | `FriendshipEstablished` | social-graph-service | Yes | feed-service, notification-service (`SYSTEM`) | — |
-| `FriendshipRemoved` | social-graph-service | Yes | feed-service | Messaging checks conversation participation at read/send time; no event consumer needed. |
+| `FriendshipRemoved` | social-graph-service | Yes | feed-service | Messaging checks conversation membership and `message_permission` for new conversations synchronously via internal clients; no event consumer needed. |
 | `FollowAccepted` | social-graph-service | Yes | feed-service, notification-service (`FOLLOW`) | — |
 | `FollowRemoved` | social-graph-service | Yes | feed-service | — |
-| `UserBlocked` | social-graph-service | Yes | feed-service | Deliberately **not** bound by notification-service: notifying the blocked user would reveal the block, and no notification type exists for it. Messaging enforces participation at read/send time. |
+| `UserBlocked` | social-graph-service | Yes | feed-service | Deliberately **not** bound by notification-service: notifying the blocked user would reveal the block, and no notification type exists for it. Messaging enforces blocks synchronously on conversation creation and message send via `social-graph-service` `/internal/users/{userId}/relationship-context` (fail closed `503`, denial `403 CONVERSATION_FORBIDDEN`). |
 | `MediaReady` | media-service | Yes | — | Intentionally unconsumed: content/story services validate media ownership and `READY` status synchronously through internal HTTP calls. Consumers can be added later with idempotency. |
 | `MediaRejected` | media-service | Yes | — | Intentionally unconsumed: the uploader receives the rejection synchronously from `POST /api/v1/media/uploads/{id}/complete`. |
 | `PostPublished` | content-service | Yes | feed-service, notification-service (`SYSTEM`) | — |
@@ -40,7 +40,7 @@ consumer deliveries are retried and then dead-lettered to
 | `CommentCreated` | content-service | Yes | notification-service (`COMMENT`) | — |
 | `StoryPublished` | story-service | Yes | notification-service (`STORY`) | — |
 | `StoryExpired` | story-service | No | — | Expiry is enforced at read time (`expiresAt > now` on story feed/viewers); no background expiry job exists in Release 1. |
-| `MessageSent` | messaging-service | Yes | notification-service (`MESSAGE`) | One event per non-sender participant; message content is never included in the payload. |
+| `MessageSent` | messaging-service | Yes | notification-service (`MESSAGE`) | One event per non-sender participant; message content is never included in the payload. Conversation creation/send also consult `profile-service` `/internal/users/{userId}/messaging-policy` for `message_permission` on new direct conversations (fail closed `503`). |
 | `GroupMembershipChanged` | group-service | Yes | — | Published and bound to `group.events` for future consumers, but no consumer in Release 1 (groups are not yet integrated with feed or notifications). Documented as published-but-unconsumed. |
 
 ## Event payload contracts

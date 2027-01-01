@@ -114,6 +114,7 @@ services:
       MESSAGING_SERVICE_URI: http://messaging-service:8088
       MESSAGING_SERVICE_WS_URI: ws://messaging-service:8088
       NOTIFICATION_SERVICE_URI: http://notification-service:8089
+      NOTIFICATION_SERVICE_HTTP_URI: http://notification-service:8089
       NOTIFICATION_SERVICE_WS_URI: ws://notification-service:8089
       GROUP_SERVICE_URI: http://group-service:8090
     ports:
@@ -315,6 +316,9 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/messaging_db
       DB_USERNAME: messaging_user
       DB_PASSWORD: messaging_password
+      PROFILE_SERVICE_URI: http://profile-service:8082
+      SOCIAL_GRAPH_SERVICE_URI: http://social-graph-service:8083
+      MESSAGING_ALLOWED_ORIGIN_PATTERNS: ${CORS_ALLOWED_ORIGINS:-http://localhost:4200}
     ports:
       - "8088:8088"
     depends_on:
@@ -322,6 +326,10 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      profile-service:
+        condition: service_started
+      social-graph-service:
+        condition: service_started
     networks:
       - socialhub
 

@@ -10,9 +10,11 @@ import { MessagingService } from '../../core/messaging.service';
 import { MessagingInboxService } from '../../core/messaging-inbox.service';
 import {
   ConversationSummary,
+  MessageCursorResponse,
   MessageItem,
-  MessagePageResponse,
   PublicProfile,
+  ReadReceipt,
+  TypingIndicator,
   WebSocketMessage,
 } from '../../core/api.models';
 import { Icon } from '../../shared/icon';
@@ -69,12 +71,39 @@ export class MessagesPage {
   protected readonly messages = signal<ChatMessage[]>([]);
   protected readonly loadingMessages = signal(false);
   protected readonly messagesError = signal<string | null>(null);
-  protected readonly messagesPage = signal(0);
+  protected readonly nextCursor = signal<string | null>(null);
   protected readonly messagesHasMore = signal(false);
+  protected readonly peerTyping = signal(false);
+  private readonly peerReadAt = signal<string | null>(null);
+  protected readonly seenMessageId = computed(() => {
+    const readAt = this.peerReadAt();
+    const conv = this.selectedConversation();
+    const myId = this.auth.currentUser()?.id;
+    if (!readAt || !conv || conv.type !== 'DIRECT' || !myId) return null;
+    const readTime = new Date(readAt).getTime();
+    const list = this.messages();
+    for (let i = list.length - 1; i >= 0; i--) {
+      const msg = list[i];
+      if (
+        msg.senderId === myId &&
+        !msg.pending &&
+        !msg.failed &&
+        new Date(msg.createdAt).getTime() <= readTime
+      ) {
+        return msg.id;
+      }
+    }
+    return null;
+  });
   protected readonly announcement = signal('');
   private pollHandle: ReturnType<typeof setInterval> | null = null;
+  private pollConversationId: string | null = null;
   private stickToBottom = true;
   private suppressAutoScroll = false;
+  private wsWasConnected = false;
+  private typingActive = false;
+  private typingIdleTimer: ReturnType<typeof setTimeout> | null = null;
+  private typingHideTimer: ReturnType<typeof setTimeout> | null = null;
 
   // Compose state
   protected readonly composeOpen = signal(false);
@@ -135,13 +164,54 @@ export class MessagesPage {
 
     effect((onCleanup) => {
       const conversationId = this.selectedConversationId();
-      if (!conversationId || !this.messaging.wsConnected()) return;
+      const connected = this.messaging.wsConnected();
+      if (!conversationId || !connected) return;
 
-      const unsubscribe = this.messaging.subscribeToConversation(conversationId, (message) =>
-        this.handleWebSocketMessage(message),
+      // New messages are delivered once via the user queue; typing/read use
+      // the per-conversation topics. Re-runs when the connection recovers.
+      const unsubscribeMessages = this.messaging.subscribeToMessages((message) => {
+        if (message.conversationId === conversationId) {
+          this.handleWebSocketMessage(message);
+        }
+      });
+      const unsubscribeTyping = this.messaging.subscribeToTyping(conversationId, (indicator) =>
+        this.handleTypingIndicator(indicator),
+      );
+      const unsubscribeRead = this.messaging.subscribeToReadReceipts(conversationId, (receipt) =>
+        this.handleReadReceipt(receipt),
       );
       this.messaging.joinConversation(conversationId);
-      onCleanup(unsubscribe);
+      onCleanup(() => {
+        unsubscribeMessages();
+        unsubscribeTyping();
+        unsubscribeRead();
+      });
+    });
+
+    // Polling is a slow fallback only while the WebSocket is disconnected.
+    // On (re)connect, stop polling and refresh the inbox and active thread.
+    effect(() => {
+      const connected = this.messaging.wsConnected();
+      const conversationId = this.selectedConversationId();
+      if (connected) {
+        this.stopThreadPolling();
+        if (!this.wsWasConnected) {
+          this.wsWasConnected = true;
+          if (this.auth.isAuthenticated()) {
+            this.inbox.refresh();
+            if (conversationId) {
+              this.loadMessages(conversationId, true);
+            }
+          }
+        }
+      } else {
+        this.wsWasConnected = false;
+        if (conversationId) {
+          this.startThreadPolling(conversationId);
+        } else {
+          this.stopThreadPolling();
+        }
+      }
     });
 
     // Resolve display profiles for participants of all conversations and friends.
@@ -191,6 +261,8 @@ export class MessagesPage {
 
   ngOnDestroy(): void {
     this.stopThreadPolling();
+    this.stopTyping();
+    this.clearTypingTimers();
     this.inbox.setActiveConversation(null);
   }
 
@@ -240,28 +312,35 @@ export class MessagesPage {
   }
 
   private activateConversation(conversationId: string): void {
+    this.stopTyping();
     this.stopThreadPolling();
     this.inbox.setActiveConversation(conversationId);
     this.selectedConversationId.set(conversationId);
     this.messages.set([]);
     this.messagesError.set(null);
-    this.messagesPage.set(0);
+    this.nextCursor.set(null);
     this.messagesHasMore.set(false);
+    this.peerTyping.set(false);
+    this.peerReadAt.set(null);
+    this.clearTypingTimers();
     this.stickToBottom = true;
     this.suppressAutoScroll = false;
     this.announcement.set('');
-    this.loadMessages(conversationId, 0, true);
-    this.startThreadPolling(conversationId);
+    this.loadMessages(conversationId, true);
   }
 
   private deactivateConversation(): void {
+    this.stopTyping();
     this.stopThreadPolling();
     this.inbox.setActiveConversation(null);
     this.selectedConversationId.set(null);
     this.messages.set([]);
     this.messagesError.set(null);
-    this.messagesPage.set(0);
+    this.nextCursor.set(null);
     this.messagesHasMore.set(false);
+    this.peerTyping.set(false);
+    this.peerReadAt.set(null);
+    this.clearTypingTimers();
   }
 
   protected closeThread(): void {
@@ -270,25 +349,28 @@ export class MessagesPage {
 
   // --- Message loading --------------------------------------------------------
 
-  protected loadMessages(conversationId: string, page: number, reset = false): void {
+  protected loadMessages(conversationId: string, reset = true): void {
+    const before = reset ? null : this.nextCursor();
+    if (!reset && !before) return;
     this.loadingMessages.set(true);
     this.messagesError.set(null);
-    const scroller = !reset && page > 0 ? this.messagesScroller()?.nativeElement : null;
+    const scroller = !reset ? this.messagesScroller()?.nativeElement : null;
     const previousHeight = scroller?.scrollHeight ?? 0;
     const previousTop = scroller?.scrollTop ?? 0;
 
     this.messaging
-      .listMessages(conversationId, page, 50)
+      .listMessagesCursor(conversationId, before, 50)
       .pipe(finalize(() => this.loadingMessages.set(false)))
       .subscribe({
-        next: (res: MessagePageResponse) => {
+        next: (res: MessageCursorResponse) => {
           if (this.selectedConversationId() !== conversationId) return;
-          const batch = [...res.messages].reverse() as ChatMessage[];
+          // Cursor pages are newest-first; render oldest-first.
+          const batch = [...res.items].reverse() as ChatMessage[];
           this.messages.update((current) => (reset ? batch : [...batch, ...current]));
-          this.messagesPage.set(page);
-          this.messagesHasMore.set(page < res.totalPages - 1);
+          this.nextCursor.set(res.nextCursor);
+          this.messagesHasMore.set(!!res.nextCursor);
 
-          if (!reset && page > 0 && scroller) {
+          if (!reset && scroller) {
             this.suppressAutoScroll = true;
             requestAnimationFrame(() => {
               const el = this.messagesScroller()?.nativeElement;
@@ -301,10 +383,12 @@ export class MessagesPage {
 
           if (reset) {
             this.stickToBottom = true;
+            this.peerReadAt.set(null);
           }
 
-          if (page === 0 && res.messages.length > 0) {
-            this.markRead(conversationId, res.messages[0].id);
+          // Mark read only up to the latest visible message.
+          if (reset && res.items.length > 0) {
+            this.markRead(conversationId, res.items[0].id);
           }
         },
         error: () => {
@@ -317,14 +401,13 @@ export class MessagesPage {
 
   protected reloadMessages(): void {
     const id = this.selectedConversationId();
-    if (id) this.loadMessages(id, 0, true);
+    if (id) this.loadMessages(id, true);
   }
 
   protected loadMoreMessages(): void {
     if (this.loadingMessages() || !this.messagesHasMore()) return;
-    const nextPage = this.messagesPage() + 1;
     const convId = this.selectedConversationId();
-    if (convId) this.loadMessages(convId, nextPage, false);
+    if (convId) this.loadMessages(convId, false);
   }
 
   protected onMessagesScroll(event: Event): void {
@@ -350,8 +433,11 @@ export class MessagesPage {
   // --- Thread polling ---------------------------------------------------------
 
   private startThreadPolling(conversationId: string): void {
+    if (this.messaging.wsConnected()) return;
+    if (this.pollHandle && this.pollConversationId === conversationId) return;
     this.stopThreadPolling();
-    this.pollHandle = setInterval(() => this.pollThread(conversationId), 4000);
+    this.pollConversationId = conversationId;
+    this.pollHandle = setInterval(() => this.pollThread(conversationId), 15000);
   }
 
   private stopThreadPolling(): void {
@@ -359,10 +445,12 @@ export class MessagesPage {
       clearInterval(this.pollHandle);
       this.pollHandle = null;
     }
+    this.pollConversationId = null;
   }
 
   private pollThread(conversationId: string): void {
     if (this.selectedConversationId() !== conversationId) return;
+    if (this.messaging.wsConnected()) return;
     const current = this.messages();
     const lastReal = [...current].reverse().find((m) => !m.pending && !m.failed);
 
@@ -451,12 +539,47 @@ export class MessagesPage {
 
     this.updateInboxPreview(message.conversationId, incoming);
     if (message.senderId !== this.auth.currentUser()?.id) {
+      this.peerTyping.set(false);
       this.markRead(message.conversationId, message.id);
       const conversation = this.selectedConversation();
       this.announcement.set(
         `New message from ${conversation ? this.conversationName(conversation) : 'someone'}`,
       );
     }
+  }
+
+  private handleTypingIndicator(indicator: TypingIndicator): void {
+    if (indicator.conversationId !== this.selectedConversationId()) return;
+    const myId = this.auth.currentUser()?.id;
+    if (!myId || indicator.userId === myId) return;
+
+    if (this.typingHideTimer) {
+      clearTimeout(this.typingHideTimer);
+      this.typingHideTimer = null;
+    }
+    this.peerTyping.set(indicator.isTyping);
+    if (indicator.isTyping) {
+      this.typingHideTimer = setTimeout(() => {
+        this.peerTyping.set(false);
+        this.typingHideTimer = null;
+      }, 5000);
+    }
+  }
+
+  private handleReadReceipt(receipt: ReadReceipt): void {
+    if (receipt.conversationId !== this.selectedConversationId()) return;
+    const myId = this.auth.currentUser()?.id;
+    if (!myId || receipt.userId === myId) return;
+
+    const current = this.peerReadAt();
+    // Ignore stale or out-of-order receipts.
+    if (
+      current &&
+      new Date(receipt.readAt).getTime() <= new Date(current).getTime()
+    ) {
+      return;
+    }
+    this.peerReadAt.set(receipt.readAt);
   }
 
   // --- Sending ----------------------------------------------------------------
@@ -466,6 +589,7 @@ export class MessagesPage {
     const trimmed = content.trim();
     const user = this.auth.currentUser();
     if (!convId || !trimmed || !user) return;
+    this.stopTyping();
 
     const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const optimistic: ChatMessage = {
@@ -510,6 +634,54 @@ export class MessagesPage {
     el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
   }
 
+  protected onComposerInput(composer: HTMLTextAreaElement): void {
+    this.autoGrow(composer);
+    const conversationId = this.selectedConversationId();
+    if (!conversationId) return;
+
+    if (!composer.value.trim()) {
+      this.stopTyping();
+      return;
+    }
+    if (!this.messaging.wsConnected()) return;
+
+    if (!this.typingActive) {
+      this.typingActive = true;
+      this.messaging.sendTyping(conversationId, true);
+    }
+    if (this.typingIdleTimer) {
+      clearTimeout(this.typingIdleTimer);
+    }
+    this.typingIdleTimer = setTimeout(() => {
+      this.stopTyping();
+    }, 3000);
+  }
+
+  private stopTyping(): void {
+    if (this.typingIdleTimer) {
+      clearTimeout(this.typingIdleTimer);
+      this.typingIdleTimer = null;
+    }
+    if (!this.typingActive) return;
+    this.typingActive = false;
+    const conversationId = this.selectedConversationId();
+    if (conversationId && this.messaging.wsConnected()) {
+      this.messaging.sendTyping(conversationId, false);
+    }
+  }
+
+  private clearTypingTimers(): void {
+    if (this.typingIdleTimer) {
+      clearTimeout(this.typingIdleTimer);
+      this.typingIdleTimer = null;
+    }
+    if (this.typingHideTimer) {
+      clearTimeout(this.typingHideTimer);
+      this.typingHideTimer = null;
+    }
+    this.typingActive = false;
+  }
+
   protected onKeydownEnter(event: Event, composer: HTMLTextAreaElement): void {
     const kb = event as KeyboardEvent;
     if (kb.isComposing) return;
@@ -524,6 +696,7 @@ export class MessagesPage {
     if (!content) return;
     composer.value = '';
     this.autoGrow(composer);
+    this.stopTyping();
     this.sendMessage(content);
   }
 
@@ -694,6 +867,10 @@ export class MessagesPage {
 
   protected isOwnMessage(message: MessageItem): boolean {
     return message.senderId === this.auth.currentUser()?.id;
+  }
+
+  protected isSeen(message: MessageItem): boolean {
+    return this.seenMessageId() === message.id;
   }
 
   protected isNewDay(index: number): boolean {

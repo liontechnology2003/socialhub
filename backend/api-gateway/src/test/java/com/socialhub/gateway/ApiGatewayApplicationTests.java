@@ -30,8 +30,10 @@ class ApiGatewayApplicationTests {
                         "story-service",
                         "messaging-service",
                         "messaging-websocket",
+                        "messaging-sockjs",
                         "notification-service",
                         "notification-websocket",
+                        "notification-sockjs",
                         "group-service");
     }
 }

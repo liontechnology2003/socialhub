@@ -28,20 +28,36 @@ public class ConversationParticipant {
     @Column(name = "last_read_at")
     private Instant lastReadAt;
 
+    /** Watermark message that the participant has read up to, inclusive. */
+    @Column(name = "last_read_message_id")
+    private UUID lastReadMessageId;
+
     protected ConversationParticipant() {}
 
     public ConversationParticipant(
             UUID conversationId, UUID userId, Instant joinedAt, Instant lastReadAt) {
+        this(conversationId, userId, joinedAt, lastReadAt, null);
+    }
+
+    public ConversationParticipant(
+            UUID conversationId, UUID userId, Instant joinedAt, Instant lastReadAt, UUID lastReadMessageId) {
         this.conversationId = conversationId;
         this.userId = userId;
         this.joinedAt = joinedAt;
         this.lastReadAt = lastReadAt;
+        this.lastReadMessageId = lastReadMessageId;
     }
 
     public UUID getConversationId() { return conversationId; }
     public UUID getUserId() { return userId; }
     public Instant getJoinedAt() { return joinedAt; }
     public Instant getLastReadAt() { return lastReadAt; }
+    public UUID getLastReadMessageId() { return lastReadMessageId; }
 
     public void markRead() { this.lastReadAt = Instant.now(); }
+
+    public void advanceRead(Instant readAt, UUID messageId) {
+        this.lastReadAt = readAt;
+        this.lastReadMessageId = messageId;
+    }
 }

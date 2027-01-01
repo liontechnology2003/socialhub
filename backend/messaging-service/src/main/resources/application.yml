@@ -49,6 +49,12 @@ socialhub:
   outbox:
     enabled: true
     publisher-enabled: true
+  messaging:
+    max-message-length: ${MESSAGING_MAX_MESSAGE_LENGTH:2000}
+    allowed-origin-patterns: ${MESSAGING_ALLOWED_ORIGIN_PATTERNS:http://localhost:4200}
+  clients:
+    profile-service-url: ${PROFILE_SERVICE_URI:http://localhost:8082}
+    social-graph-service-url: ${SOCIAL_GRAPH_SERVICE_URI:http://localhost:8083}
 
 
 logging:

@@ -2,6 +2,7 @@ package com.socialhub.messaging.web;
 
 import com.socialhub.messaging.domain.Message;
 import com.socialhub.messaging.service.MessageService;
+import com.socialhub.messaging.web.dto.MessageCursorResponse;
 import com.socialhub.messaging.web.dto.MessagePageResponse;
 import com.socialhub.messaging.web.dto.MessageResponse;
 import com.socialhub.messaging.web.dto.SendMessageRequest;
@@ -39,20 +40,27 @@ public class MessageController {
                 page.getTotalPages());
     }
 
+    @GetMapping("/cursor")
+    public MessageCursorResponse cursor(
+            @PathVariable UUID conversationId,
+            @RequestParam(name = "before", required = false) String before,
+            @RequestParam(name = "limit", defaultValue = "50") int limit) {
+        MessageService.CursorPage page =
+                service.getMessageCursorPage(CurrentUser.requireId(), conversationId, before, limit);
+        return new MessageCursorResponse(
+                page.messages().stream().map(MessageResponse::from).toList(), page.nextCursor());
+    }
+
     @PostMapping
     public ResponseEntity<MessageResponse> send(
             @PathVariable UUID conversationId, @RequestBody SendMessageRequest request) {
-        if (request.content() == null || request.content().isBlank()) {
-            return ResponseEntity.badRequest().build();
-        }
-        Message message = service.sendMessage(conversationId, request.content());
+        Message message = service.sendMessage(conversationId, request == null ? null : request.content());
         return ResponseEntity.status(HttpStatus.CREATED).body(MessageResponse.from(message));
     }
 
     @PatchMapping("/{messageId}/read")
     public ResponseEntity<Void> markRead(@PathVariable UUID conversationId, @PathVariable UUID messageId) {
-        // In this implementation, marking a conversation read covers all messages
-        service.markRead(conversationId);
+        service.markRead(conversationId, messageId);
         return ResponseEntity.noContent().build();
     }
 

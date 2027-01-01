@@ -1,5 +1,6 @@
 package com.socialhub.messaging.interceptor;
 
+import com.socialhub.messaging.MessagingDestinations;
 import com.socialhub.messaging.repository.ConversationParticipantRepository;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -19,6 +20,7 @@ import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ChannelInterceptor;
+import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -33,6 +35,8 @@ public class JwtHandshakeInterceptor implements HandshakeInterceptor, ChannelInt
     private static final Logger log = LoggerFactory.getLogger(JwtHandshakeInterceptor.class);
     private static final Pattern CONVERSATION_DESTINATION =
             Pattern.compile("^/topic/conversation\\.([0-9a-fA-F-]+)(?:\\.(?:typing|read))?$");
+    private static final Pattern USER_TOPIC_DESTINATION =
+            Pattern.compile("^/topic/user\\.([0-9a-fA-F-]+)\\.messages(?:\\.ack)?$");
 
     private final JwtDecoder jwtDecoder;
     private final ConversationParticipantRepository participants;
@@ -57,6 +61,7 @@ public class JwtHandshakeInterceptor implements HandshakeInterceptor, ChannelInt
         try {
             Jwt jwt = jwtDecoder.decode(token);
             attributes.put("jwt", jwt);
+            attributes.put("bearerToken", token);
         } catch (Exception ex) {
             log.debug("WebSocket handshake token was not accepted: {}", ex.getMessage());
         }
@@ -81,22 +86,84 @@ public class JwtHandshakeInterceptor implements HandshakeInterceptor, ChannelInt
         if (StompCommand.CONNECT.equals(accessor.getCommand())) {
             authenticate(accessor);
         } else if (StompCommand.SUBSCRIBE.equals(accessor.getCommand())) {
+            String destination = accessor.getDestination();
+            String rewritten = rewriteUserSubscription(destination, accessor.getUser());
+            if (rewritten != null) {
+                return withDestination(message, accessor, rewritten);
+            }
+            authorizeUserTopicSubscription(destination, accessor.getUser());
             authorizeConversationSubscription(accessor);
         }
         return message;
     }
 
+    /**
+     * Maps the logical /user/queue destinations onto RabbitMQ-friendly per-user
+     * topics. Direct subscriptions to /topic/user.{id}.* are validated but not
+     * rewritten.
+     */
+    private String rewriteUserSubscription(String destination, Principal principal) {
+        if (MessagingDestinations.USER_MESSAGES_SUBSCRIPTION.equals(destination)) {
+            return MessagingDestinations.userMessages(requireUserId(principal));
+        }
+        if (MessagingDestinations.USER_ACK_SUBSCRIPTION.equals(destination)) {
+            return MessagingDestinations.userAck(requireUserId(principal));
+        }
+        if (destination != null && destination.startsWith("/user/")) {
+            throw new IllegalArgumentException("Invalid user subscription");
+        }
+        return null;
+    }
+
+    private void authorizeUserTopicSubscription(String destination, Principal principal) {
+        if (destination == null || !destination.startsWith(MessagingDestinations.USER_TOPIC_PREFIX)) {
+            return;
+        }
+        Matcher matcher = USER_TOPIC_DESTINATION.matcher(destination);
+        if (!matcher.matches() || principal == null) {
+            throw new IllegalArgumentException("Invalid user subscription");
+        }
+        UUID ownerId = UUID.fromString(matcher.group(1));
+        if (!ownerId.toString().equals(principal.getName())) {
+            throw new IllegalArgumentException("You cannot subscribe to another user's queue");
+        }
+    }
+
+    private UUID requireUserId(Principal principal) {
+        if (principal == null) {
+            throw new IllegalArgumentException("Authentication required");
+        }
+        return UUID.fromString(principal.getName());
+    }
+
+    private Message<?> withDestination(Message<?> message, StompHeaderAccessor accessor, String destination) {
+        if (accessor.isMutable()) {
+            accessor.setDestination(destination);
+            return message;
+        }
+        StompHeaderAccessor mutable = StompHeaderAccessor.wrap(message);
+        mutable.setLeaveMutable(true);
+        mutable.setDestination(destination);
+        return MessageBuilder.createMessage(message.getPayload(), mutable.getMessageHeaders());
+    }
+
     private void authenticate(StompHeaderAccessor accessor) {
         Jwt jwt = null;
+        String token = null;
         Map<String, Object> attributes = accessor.getSessionAttributes();
         if (attributes != null && attributes.get("jwt") instanceof Jwt handshakeJwt) {
             jwt = handshakeJwt;
+            if (attributes.get("bearerToken") instanceof String handshakeToken) {
+                token = handshakeToken;
+            }
         }
 
         if (jwt == null) {
-            String token = accessor.getFirstNativeHeader(HttpHeaders.AUTHORIZATION);
-            if (token != null && token.startsWith("Bearer ")) {
-                token = token.substring(7);
+            String header = accessor.getFirstNativeHeader(HttpHeaders.AUTHORIZATION);
+            if (header != null && header.startsWith("Bearer ")) {
+                token = header.substring(7);
+            } else {
+                token = header;
             }
             if (token == null || token.isBlank()) {
                 throw new IllegalArgumentException("Authentication required");
@@ -106,7 +173,8 @@ public class JwtHandshakeInterceptor implements HandshakeInterceptor, ChannelInt
 
         String subject = jwt.getSubject();
         UUID.fromString(subject);
-        accessor.setUser(new StompPrincipal(subject, jwt.getClaimAsString("username")));
+        String authorization = token == null || token.isBlank() ? null : "Bearer " + token;
+        accessor.setUser(new StompPrincipal(subject, jwt.getClaimAsString("username"), authorization));
     }
 
     private void authorizeConversationSubscription(StompHeaderAccessor accessor) {
@@ -147,7 +215,7 @@ public class JwtHandshakeInterceptor implements HandshakeInterceptor, ChannelInt
         return null;
     }
 
-    public record StompPrincipal(String userId, String username) implements Principal {
+    public record StompPrincipal(String userId, String username, String authorization) implements Principal {
         @Override
         public String getName() {
             return userId;

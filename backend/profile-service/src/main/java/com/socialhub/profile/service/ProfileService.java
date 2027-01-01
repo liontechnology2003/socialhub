@@ -83,6 +83,19 @@ public class ProfileService {
                 false);
     }
 
+    /** Returns the target user's messaging permission, or 404 when no profile exists. */
+    @Transactional
+    public com.socialhub.profile.domain.MessagePermission getMessagePermission(UUID userId) {
+        if (!profileRepository.existsById(userId)) {
+            throw new ApiException(
+                    HttpStatus.NOT_FOUND, "PROFILE_NOT_FOUND", "The requested profile does not exist.");
+        }
+        PrivacySettings privacy = privacyRepository
+                .findById(userId)
+                .orElseGet(() -> privacyRepository.save(new PrivacySettings(userId, Instant.now())));
+        return privacy.getMessagePermission();
+    }
+
     @Transactional
     public MyProfileResponse updateProfile(UpdateProfileRequest request) {
         UUID userId = CurrentUser.requireId();

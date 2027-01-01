@@ -20,7 +20,7 @@ public/private groups, plus the corresponding Angular pages).
   [`docs/phase-5-wbs.md`](docs/phase-5-wbs.md),
   [`docs/phase-6-wbs.md`](docs/phase-6-wbs.md)
 - API contracts: [`docs/api/phase-2.md`](docs/api/phase-2.md) through
-  [`docs/api/phase-4.md`](docs/api/phase-4.md)
+  [`docs/api/phase-5.md`](docs/api/phase-5.md)
 - Domain events: [`docs/architecture/events.md`](docs/architecture/events.md)
 
 ## Architecture
@@ -38,7 +38,7 @@ API Gateway (:8080)  ── CORS, correlation IDs, routing
         +--> content-service (:8085) ─────── content_db
         +--> feed-service (:8086) ────────── feed_db
         +--> story-service (:8087) ───────── story_db
-        +--> messaging-service (:8088) ───── messaging_db (+ WebSocket /ws)
+        +--> messaging-service (:8088) ───── messaging_db (+ STOMP /ws/messages)
         +--> notification-service (:8089) ── notification_db
         +--> group-service (:8090) ───────── group_db
 
@@ -221,7 +221,7 @@ npm test -- --watch=false
 | `/api/v1/posts/**`, `/api/v1/comments/**` | content-service | Implemented (Phase 3) |
 | `/api/v1/feed/**` | feed-service | Implemented (Phase 4) |
 | `/api/v1/stories/**` | story-service | Implemented (Phase 4) |
-| `/api/v1/conversations/**`, `/ws/**` | messaging-service | Implemented (Phase 5) |
+| `/api/v1/conversations/**`, `/ws/messages/**` | messaging-service | Implemented (Phase 5) |
 | `/api/v1/notifications/**` | notification-service | Implemented (Phase 5) |
 | `/api/v1/groups/**` | group-service | Implemented (Phase 6) |
 
@@ -244,13 +244,17 @@ Upstream URIs are overridable with `*_SERVICE_URI` environment variables (see
   `socialhub.auth.refresh-cookie-secure` (set `true` behind HTTPS) and
   `socialhub.auth.rate-limit.*` settings.
 - API Gateway reads `CORS_ALLOWED_ORIGINS` and the `*_SERVICE_URI` variables.
+- `messaging-service` reads `PROFILE_SERVICE_URI` and `SOCIAL_GRAPH_SERVICE_URI`
+  (internal clients for `message_permission` and blocks; Compose sets the
+  service DNS names), `MESSAGING_ALLOWED_ORIGIN_PATTERNS` (default
+  `http://localhost:4200`) and `MESSAGING_MAX_MESSAGE_LENGTH` (default `2000`).
 
 ## Documentation
 
 - [`docs/architecture/`](docs/architecture/README.md) — architecture notes (Phases 1–6) and the
   [domain event matrix](docs/architecture/events.md)
 - [`docs/adr/`](docs/adr/README.md) — Architecture Decision Records (incl. ADR 0001 refresh-token cookies)
-- [`docs/api/`](docs/api/README.md) — API contracts (Phases 2–4)
+- [`docs/api/`](docs/api/README.md) — API contracts (Phases 2–5)
 - [`docs/database/`](docs/database/README.md) — database conventions and migration notes
 - [`docs/phase-1-wbs.md`](docs/phase-1-wbs.md) through
   [`docs/phase-6-wbs.md`](docs/phase-6-wbs.md) — work breakdown and verification evidence

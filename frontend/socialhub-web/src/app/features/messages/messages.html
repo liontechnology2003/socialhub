@@ -134,7 +134,7 @@
             </a>
             <div class="ig-thread-title">
               <a class="ig-thread-name" [routerLink]="['/users', otherParticipantId(conv)]">{{ conversationName(conv) }}</a>
-              <span class="ig-thread-sub">Direct message</span>
+              <span class="ig-thread-sub">{{ peerTyping() ? 'typing…' : 'Direct message' }}</span>
             </div>
             <a class="ig-thread-profile" [routerLink]="['/users', otherParticipantId(conv)]" aria-label="View profile">
               <app-icon name="user" [size]="18" />
@@ -209,9 +209,12 @@
                       </div>
                     } @else if (msg.pending) {
                       <div class="ig-msg-meta"><span>Sending…</span></div>
-                    } @else if (isGroupEnd(i)) {
+                    } @else if (isGroupEnd(i) || isSeen(msg)) {
                       <div class="ig-msg-meta">
                         <time [attr.datetime]="msg.createdAt">{{ formatTime(msg.createdAt) }}</time>
+                        @if (isSeen(msg)) {
+                          <span class="ig-read-receipt">Seen</span>
+                        }
                       </div>
                     }
                   </div>
@@ -228,7 +231,7 @@
               placeholder="Message..."
               aria-label="Message"
               rows="1"
-              (input)="autoGrow(composer)"
+              (input)="onComposerInput(composer)"
               (keydown.enter)="onKeydownEnter($event, composer)"
             ></textarea>
             <button type="submit" class="ig-send-btn" [disabled]="!composer.value.trim()" aria-label="Send message">

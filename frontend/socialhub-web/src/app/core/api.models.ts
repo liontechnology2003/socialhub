@@ -318,6 +318,11 @@ export interface MessagePageResponse {
   totalPages: number;
 }
 
+export interface MessageCursorResponse {
+  items: MessageItem[];
+  nextCursor: string | null;
+}
+
 export interface CreateConversationRequest {
   otherUserId: string;
 }
@@ -426,6 +431,14 @@ export interface SendMessageWsRequest {
 
 export interface MarkReadWsRequest {
   conversationId: string;
+  messageId?: string | null;
+}
+
+export interface ReadReceipt {
+  conversationId: string;
+  userId: string;
+  messageId: string | null;
+  readAt: string;
 }
 
 export interface MarkReadWsResponse {

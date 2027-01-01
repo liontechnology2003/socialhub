@@ -132,16 +132,25 @@ Database conventions and migration notes (SRS §9).
   idempotency, added in `V2__processed_event.sql`).
 - `outbox_event` — transactional outbox table.
 
-### `messaging_db` (messaging-service `V1__baseline.sql`)
+### `messaging_db` (messaging-service `V1__baseline.sql` + `V2` + `V3`)
 
 - `conversation` — `id` UUID PK, `type` (`DIRECT`/`GROUP`), `title`, `created_at`,
-  `updated_at`.
+  `updated_at`, `direct_key` (sorted `min(uuid):max(uuid)` pair, added in
+  `V2__direct_conversation_key.sql`; partial unique index
+  `uq_conversation_direct_key` where not null; V2 backfills existing direct
+  pairs and leaves legacy duplicates unkeyed); index
+  `(updated_at DESC)` added in `V3`.
 - `conversation_participant` — composite PK (`conversation_id`, `user_id`),
-  `joined_at`, `last_read_at`; index on `user_id`.
+  `joined_at`, `last_read_at`, `last_read_message_id` (added in
+  `V3__read_watermark_and_indexes.sql`); index on `user_id`.
 - `message` — `id` UUID PK, `conversation_id` FK → `conversation`, `sender_id`,
-  `content`, `message_type` (`TEXT`/`SYSTEM`), `created_at`, `edited_at`;
-  index on `(conversation_id, created_at DESC)`.
+  `content` (≤2000, trimmed), `message_type` (`TEXT`/`SYSTEM`), `created_at`,
+  `edited_at`; index `(conversation_id, created_at DESC, id DESC)` (V3, stable
+  cursor ordering).
 - `outbox_event` — transactional outbox table.
+
+Migrations are PostgreSQL-targeted; integration tests use H2 with
+`ddl-auto=create-drop` and do not run Flyway.
 
 ## Phase 6 schemas
 

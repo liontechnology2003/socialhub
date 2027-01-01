@@ -41,8 +41,16 @@ spring:
               uri: ${MESSAGING_SERVICE_URI:http://localhost:8088}
               predicates:
                 - Path=/api/v1/conversations/**
+            # WebSocket upgrade requests go to the ws:// route; SockJS HTTP
+            # requests (/info, xhr, xhr_streaming) use the http:// fallback.
             - id: messaging-websocket
               uri: ${MESSAGING_SERVICE_WS_URI:ws://localhost:8088}
+              order: -1
+              predicates:
+                - Path=/ws/messages/**
+                - Header=Upgrade, websocket
+            - id: messaging-sockjs
+              uri: ${MESSAGING_SERVICE_URI:http://localhost:8088}
               predicates:
                 - Path=/ws/messages/**
             - id: notification-service
@@ -51,6 +59,12 @@ spring:
                 - Path=/api/v1/notifications/**
             - id: notification-websocket
               uri: ${NOTIFICATION_SERVICE_WS_URI:ws://localhost:8089}
+              order: -1
+              predicates:
+                - Path=/ws/notifications/**
+                - Header=Upgrade, websocket
+            - id: notification-sockjs
+              uri: ${NOTIFICATION_SERVICE_HTTP_URI:http://localhost:8089}
               predicates:
                 - Path=/ws/notifications/**
             - id: group-service

@@ -21,16 +21,25 @@ export class MessagingInboxService {
   );
 
   constructor() {
-    // Subscribe to WebSocket events when connected
+    // Subscribe to WebSocket events when connected; refresh on reconnect.
     effect(() => {
       if (!this.ws.isConnected()) {
         this.wsUnsubscribe?.();
         this.wsUnsubscribe = null;
-      } else if (!this.wsUnsubscribe) {
-        this.wsUnsubscribe = this.ws.subscribe<WebSocketMessage>(
-          '/user/queue/messages',
-          (message) => this.handleNewMessage(message),
-        );
+        this.wasConnected = false;
+      } else {
+        if (!this.wsUnsubscribe) {
+          this.wsUnsubscribe = this.ws.subscribe<WebSocketMessage>(
+            '/user/queue/messages',
+            (message) => this.handleNewMessage(message),
+          );
+        }
+        if (!this.wasConnected) {
+          this.wasConnected = true;
+          if (this.auth.isAuthenticated()) {
+            this.refresh();
+          }
+        }
       }
     });
 
@@ -47,6 +56,7 @@ export class MessagingInboxService {
 
   private wsUnsubscribe: (() => void) | null = null;
   private activeConversationId: string | null = null;
+  private wasConnected = false;
 
   private handleNewMessage(msg: WebSocketMessage): void {
     const isOwnMessage = msg.senderId === this.auth.currentUser()?.id;

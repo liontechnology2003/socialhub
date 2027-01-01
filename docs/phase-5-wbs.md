@@ -19,7 +19,7 @@ idempotent notifications for relevant events through the API and UI.
 
 - [x] 2.1 Flyway schema (`conversation`, `conversation_participant`, `message`, `outbox_event`) with transactional outbox enabled
 - [x] 2.2 REST conversations and message history endpoints (`GET/POST /api/v1/conversations`, `GET/POST/PATCH /api/v1/conversations/{id}/messages`) with participant checks
-- [x] 2.3 WebSocket delivery (`/ws`, `join`/`send` frames) plus STOMP broadcast endpoints for connected clients
+- [x] 2.3 STOMP over WebSocket delivery at `/ws/messages` (legacy raw `/ws` handler removed): JWT handshake/CONNECT auth, membership-checked `SUBSCRIBE` to conversation topics, single-delivery `/user/queue/messages`, typing and read-receipt topics, configured allowed origins; see [`docs/api/phase-5.md`](api/phase-5.md)
 - [x] 2.4 Publish `MessageSent` from `MessageService` in the same transaction as message persistence, one event per non-sender participant (covers DIRECT and GROUP conversations; sender is skipped); payload `{ messageId, conversationId, senderId, recipientId, createdAt }` excludes the message body
 - [x] 2.5 Outbox publisher enabled (`socialhub.outbox.enabled=true`, `publisher-enabled=true`) publishing to `socialhub.events` with routing key `MessageSent`
 - [x] 2.6 Tests (`MessagingOutboxTests`) verifying one outbox row per recipient for direct and group conversations and that the message body is absent from the event payload
@@ -36,3 +36,15 @@ idempotent notifications for relevant events through the API and UI.
 - [x] 4.1 `MessageSent` producer implemented and verified end to end with the existing notification consumer
 - [x] 4.2 `MessageSent` payload contract documented in [`docs/architecture/events.md`](architecture/events.md)
 - [x] 4.3 Producer → consumer matrix and `UserBlocked` decision documented
+
+## 5.0 Messaging hardening follow-up
+
+- [x] 5.1 Resource errors (`403 CONVERSATION_FORBIDDEN`, `404 CONVERSATION_NOT_FOUND`, `404 MESSAGE_NOT_FOUND`, `400 VALIDATION_ERROR`) and fail-closed dependency errors (`503`)
+- [x] 5.2 Block and `message_permission` enforcement on direct conversation creation and message send via internal social-graph/profile endpoints
+- [x] 5.3 Direct conversation uniqueness (`direct_key` + partial unique index, race-safe get-or-create)
+- [x] 5.4 Per-participant read watermark (`last_read_message_id`/`last_read_at`), idempotent mark-read, read-receipt broadcast
+- [x] 5.5 Cursor pagination `GET /api/v1/conversations/{id}/messages/cursor?before=&limit=` with `(created_at, id)` stability, alongside legacy `page`/`size`
+- [x] 5.6 Inbox listing batch queries (participants, last message, unread counts) and query indexes; message validation (trim, max 2000)
+- [x] 5.7 Angular: cursor "Load earlier", user-queue thread updates, reconnect refresh, slow poll only while disconnected, debounced typing UI, "Seen" receipts in direct threads
+- [x] 5.8 Tests: messaging API/authorization/validation/dependency-failure, direct-pair concurrency, STOMP subscription authorization, single broadcast/outbox, cursor stability; Angular service and messages-page specs
+- [x] 5.9 Docs: messaging API contract (`docs/api/phase-5.md`), architecture, database and event notes updated

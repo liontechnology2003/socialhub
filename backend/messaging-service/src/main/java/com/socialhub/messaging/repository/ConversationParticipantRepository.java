@@ -18,6 +18,8 @@ public interface ConversationParticipantRepository
 
     List<ConversationParticipant> findByConversationId(UUID conversationId);
 
+    List<ConversationParticipant> findByConversationIdIn(java.util.Collection<UUID> conversationIds);
+
     List<ConversationParticipant> findByUserId(UUID userId);
 
     @Query(

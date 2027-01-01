@@ -122,12 +122,26 @@ Browser SPA ──> API Gateway ──> auth-service (auth_db)
 - **Messaging Service (`messaging_db`)**: owns conversations and messages
   (`conversation`, `conversation_participant`, `message`, `outbox_event`).
   Exposes REST endpoints `GET/POST /api/v1/conversations`,
-  `GET/POST/PATCH /api/v1/conversations/{id}/messages` and a WebSocket handler
-  at `/ws` for real-time message delivery (`join`/`send` frames). Sending a
-  message writes one `MessageSent` outbox row per non-sender participant in the
-  same transaction (payload excludes the message body). Session-based fan-out
-  within a single instance; multi-instance deployments require a distributed
-  message broker for cross-instance broadcast.
+  `GET/POST/PATCH /api/v1/conversations/{id}/messages` (offset pagination),
+  `GET .../messages/cursor` (cursor pagination) and STOMP over WebSocket at
+  `/ws/messages` (the legacy raw `/ws` handler was removed). Membership is
+  enforced on every read/write (`404 CONVERSATION_NOT_FOUND` for unknown or
+  non-participant conversations); blocks and new-conversation
+  `message_permission` are enforced synchronously through fail-closed internal
+  calls to `social-graph-service` (`/internal/users/{userId}/relationship-context`)
+  and `profile-service` (`/internal/users/{userId}/messaging-policy`), returning
+  `403 CONVERSATION_FORBIDDEN` on denial. Direct conversations are unique per
+  participant pair via a sorted `direct_key` with race-safe get-or-create.
+  STOMP `SUBSCRIBE` to conversation topics (`.typing`, `.read`) requires
+  membership; new messages are delivered once per participant via
+  `/user/queue/messages`, while `/topic/conversation.{id}.read` carries read
+  receipts and `/topic/conversation.{id}.typing` carries typing indicators.
+  Mark-read advances a per-participant watermark (`last_read_message_id` /
+  `last_read_at`) and is idempotent. Sending a message writes one `MessageSent`
+  outbox row per non-sender participant in the same transaction (payload
+  excludes the message body). Session-based fan-out within a single instance;
+  multi-instance deployments require a distributed message broker for
+  cross-instance broadcast. See [`docs/api/phase-5.md`](../api/phase-5.md).
 
 ## Phase 6 additions — communities (groups)
 
@@ -157,7 +171,7 @@ API Gateway (:8080)  ── CORS, correlation IDs, routing
         +--> content-service (:8085) ─────── content_db
         +--> feed-service (:8086) ────────── feed_db
         +--> story-service (:8087) ───────── story_db
-        +--> messaging-service (:8088) ───── messaging_db (+ WebSocket /ws)
+        +--> messaging-service (:8088) ───── messaging_db (+ STOMP /ws/messages)
         +--> notification-service (:8089) ── notification_db
         +--> group-service (:8090) ───────── group_db
 

@@ -2,6 +2,11 @@ package com.socialhub.messaging;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+
+import com.socialhub.messaging.client.RelationshipClient;
+import com.socialhub.messaging.client.RelationshipClient.RelationshipContext;
 import com.socialhub.messaging.domain.Conversation;
 import com.socialhub.messaging.domain.ConversationParticipant;
 import com.socialhub.messaging.domain.ConversationType;
@@ -16,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -47,12 +53,17 @@ class MessagingOutboxTests {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @MockitoBean
+    private RelationshipClient relationshipClient;
+
     @BeforeEach
     void setUp() {
         jdbcTemplate.update("delete from outbox_event");
         jdbcTemplate.update("delete from message");
         jdbcTemplate.update("delete from conversation_participant");
         jdbcTemplate.update("delete from conversation");
+        when(relationshipClient.getContext(any()))
+                .thenReturn(new RelationshipContext(false, false, false, false));
     }
 
     @Test

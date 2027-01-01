@@ -37,4 +37,6 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
     Optional<Conversation> findByIdWithParticipant(@Param("id") UUID id, @Param("userId") UUID userId);
 
     boolean existsByIdAndType(UUID id, ConversationType type);
+
+    Optional<Conversation> findByDirectKey(String directKey);
 }

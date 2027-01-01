@@ -8,10 +8,10 @@ services. Contracts are documented alongside the corresponding feature phases:
 - **Phase 2 (implemented):** [Auth, Profile and Social Graph endpoints](phase-2.md)
 - **Phase 3 (implemented):** [Media and Content endpoints](phase-3.md)
 - **Phase 4 (implemented):** [Feed and Story endpoints](phase-4.md)
-- **Phases 5–6 (implemented):** Notification, Messaging and Group endpoints are
-  routed by the gateway and documented in the
-  [architecture event matrix](../architecture/events.md) and
-  [work breakdowns](../phase-5-wbs.md)
+- **Phase 5 (implemented):** [Messaging endpoints and STOMP destinations](phase-5.md)
+  (Notification and Group endpoints are routed by the gateway and documented in
+  the [architecture event matrix](../architecture/events.md) and
+  [work breakdowns](../phase-5-wbs.md))
 
 ## Shared conventions (Phase 2)
 

@@ -672,6 +672,11 @@
   justify-content: flex-end;
 }
 
+.ig-read-receipt {
+  font-weight: 600;
+  color: var(--ig-text-secondary);
+}
+
 .ig-message.pending .ig-msg-bubble {
   opacity: 0.6;
 }

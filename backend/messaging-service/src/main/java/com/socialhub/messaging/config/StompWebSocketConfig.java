@@ -41,6 +41,9 @@ public class StompWebSocketConfig implements WebSocketMessageBrokerConfigurer {
     @Value("${spring.rabbitmq.password:socialhub_dev_password}")
     private String rabbitPassword;
 
+    @Value("${socialhub.messaging.allowed-origin-patterns:http://localhost:4200}")
+    private String allowedOriginPatterns;
+
     public StompWebSocketConfig(JwtHandshakeInterceptor jwtHandshakeInterceptor) {
         this.jwtHandshakeInterceptor = jwtHandshakeInterceptor;
     }
@@ -72,7 +75,7 @@ public class StompWebSocketConfig implements WebSocketMessageBrokerConfigurer {
         // Main WebSocket endpoint with SockJS fallback for proxy/corporate environments
         registry.addEndpoint("/ws/messages")
                 .addInterceptors(jwtHandshakeInterceptor)
-                .setAllowedOriginPatterns("*")
+                .setAllowedOriginPatterns(allowedOriginPatterns.split("\\s*,\\s*"))
                 .withSockJS();
     }
 }
