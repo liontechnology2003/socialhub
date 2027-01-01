@@ -199,6 +199,9 @@ public class MessageService {
         if (!mediaClient.validateMedia(mediaId, senderId)) {
             throw MessagingErrors.validation("Invalid audio.", "mediaId: audio not found, not ready, or not owned by sender");
         }
+        if (durationSeconds != null && durationSeconds < 0) {
+            throw MessagingErrors.validation("Invalid audio.", "durationSeconds: must be non-negative");
+        }
 
         Message message = new Message(
                 UUID.randomUUID(),
@@ -209,6 +212,7 @@ public class MessageService {
                 now,
                 null);
         message.setMediaId(mediaId);
+        message.setDurationSeconds(durationSeconds);
         message = messageRepository.save(message);
 
         // Mark the conversation as read up to the sender's own message.
@@ -288,6 +292,7 @@ public class MessageService {
                     message.getContent(),
                     message.getMessageType().name(),
                     message.getMediaId(),
+                    message.getDurationSeconds(),
                     message.getCreatedAt(),
                     "SENT");
 
@@ -318,6 +323,7 @@ public class MessageService {
             String content,
             String type,
             UUID mediaId,
+            Integer durationSeconds,
             Instant createdAt,
             String status) {}
 

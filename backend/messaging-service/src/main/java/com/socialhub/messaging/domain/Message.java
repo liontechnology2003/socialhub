@@ -29,6 +29,9 @@ public class Message {
     @Column(name = "media_id")
     private UUID mediaId;
 
+    @Column(name = "duration_seconds")
+    private Integer durationSeconds;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "message_type", nullable = false)
     private MessageType messageType;
@@ -64,6 +67,8 @@ public class Message {
     public String getContent() { return content; }
     public UUID getMediaId() { return mediaId; }
     public void setMediaId(UUID mediaId) { this.mediaId = mediaId; }
+    public Integer getDurationSeconds() { return durationSeconds; }
+    public void setDurationSeconds(Integer durationSeconds) { this.durationSeconds = durationSeconds; }
     public MessageType getMessageType() { return messageType; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getEditedAt() { return editedAt; }

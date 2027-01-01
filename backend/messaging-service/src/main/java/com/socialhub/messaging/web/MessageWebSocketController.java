@@ -205,6 +205,7 @@ public class MessageWebSocketController {
                         m.getContent(),
                         m.getMessageType().name(),
                         m.getMediaId(),
+                        m.getDurationSeconds(),
                         m.getCreatedAt(),
                         "SENT"))
                 .toList();
@@ -238,6 +239,7 @@ public class MessageWebSocketController {
             String content,
             String type,
             UUID mediaId,
+            Integer durationSeconds,
             Instant createdAt,
             String status) {}
 

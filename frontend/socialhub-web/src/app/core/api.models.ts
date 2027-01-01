@@ -279,7 +279,8 @@ export type ConversationType = 'DIRECT' | 'GROUP';
 export interface LastMessagePreview {
   id: string;
   senderId: string;
-  content: string;
+  content: string | null;
+  messageType?: string;
   createdAt: string;
 }
 

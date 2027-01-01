@@ -1,5 +1,6 @@
 package com.socialhub.notification.interceptor;
 
+import com.socialhub.notification.NotificationDestinations;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.Principal;
@@ -16,6 +17,7 @@ import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ChannelInterceptor;
+import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -23,11 +25,14 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.server.HandshakeInterceptor;
 
-/** Authenticates STOMP connections using the shared resource-server JWT decoder. */
+/**
+ * Authenticates STOMP connections and rewrites user-specific subscriptions.
+ */
 @Component
 public class JwtHandshakeInterceptor implements HandshakeInterceptor, ChannelInterceptor {
 
     private static final Logger log = LoggerFactory.getLogger(JwtHandshakeInterceptor.class);
+    private static final String USER_QUEUE_DESTINATION_PREFIX = "/user/queue/";
 
     private final JwtDecoder jwtDecoder;
 
@@ -65,10 +70,55 @@ public class JwtHandshakeInterceptor implements HandshakeInterceptor, ChannelInt
     public Message<?> preSend(Message<?> message, MessageChannel channel) {
         StompHeaderAccessor accessor =
                 MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
-        if (accessor == null || !StompCommand.CONNECT.equals(accessor.getCommand())) {
+        if (accessor == null) {
             return message;
         }
 
+        if (StompCommand.CONNECT.equals(accessor.getCommand())) {
+            authenticate(accessor);
+        } else if (StompCommand.SUBSCRIBE.equals(accessor.getCommand())) {
+            String destination = accessor.getDestination();
+            String rewritten = rewriteUserSubscription(destination, accessor.getUser());
+            if (rewritten != null) {
+                return withDestination(message, accessor, rewritten);
+            }
+        }
+        return message;
+    }
+
+    /**
+     * Maps the logical /user/queue destinations onto RabbitMQ-friendly per-user
+     * topics. Direct subscriptions to /topic/user.{id}.* are not rewritten.
+     */
+    private String rewriteUserSubscription(String destination, Principal principal) {
+        if (NotificationDestinations.USER_NOTIFICATIONS_SUBSCRIPTION.equals(destination)) {
+            return NotificationDestinations.userNotifications(requireUserId(principal));
+        }
+        if (destination != null && destination.startsWith(USER_QUEUE_DESTINATION_PREFIX)) {
+            throw new IllegalArgumentException("Invalid user subscription");
+        }
+        return null;
+    }
+
+    private UUID requireUserId(Principal principal) {
+        if (principal == null) {
+            throw new IllegalArgumentException("Authentication required");
+        }
+        return UUID.fromString(principal.getName());
+    }
+
+    private Message<?> withDestination(Message<?> message, StompHeaderAccessor accessor, String destination) {
+        if (accessor.isMutable()) {
+            accessor.setDestination(destination);
+            return message;
+        }
+        StompHeaderAccessor mutable = StompHeaderAccessor.wrap(message);
+        mutable.setLeaveMutable(true);
+        mutable.setDestination(destination);
+        return MessageBuilder.createMessage(message.getPayload(), mutable.getMessageHeaders());
+    }
+
+    private void authenticate(StompHeaderAccessor accessor) {
         Jwt jwt = null;
         Map<String, Object> attributes = accessor.getSessionAttributes();
         if (attributes != null && attributes.get("jwt") instanceof Jwt handshakeJwt) {
@@ -89,7 +139,6 @@ public class JwtHandshakeInterceptor implements HandshakeInterceptor, ChannelInt
         String subject = jwt.getSubject();
         UUID.fromString(subject);
         accessor.setUser(new StompPrincipal(subject, jwt.getClaimAsString("username")));
-        return message;
     }
 
     private String extractToken(ServerHttpRequest request) {

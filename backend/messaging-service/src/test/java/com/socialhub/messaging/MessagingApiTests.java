@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.socialhub.messaging.client.MediaClient;
 import com.socialhub.messaging.client.MessagingPolicyClient;
 import com.socialhub.messaging.client.RelationshipClient;
 import com.socialhub.messaging.client.RelationshipClient.RelationshipContext;
@@ -71,6 +72,9 @@ class MessagingApiTests {
 
     @MockitoBean
     private MessagingPolicyClient messagingPolicyClient;
+
+    @MockitoBean
+    private MediaClient mediaClient;
 
     private MockMvc mockMvc;
     private final Map<UUID, RelationshipContext> relationships = new HashMap<>();
@@ -421,6 +425,70 @@ class MessagingApiTests {
                         .content("{\"content\":\"hello\"}"))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.code").value("SOCIAL_GRAPH_SERVICE_UNAVAILABLE"));
+    }
+
+    @Test
+    void mediaAndAudioMessagesPersistDurationAndAppearInHistoryAndInbox() throws Exception {
+        UUID alice = UUID.randomUUID();
+        UUID bob = UUID.randomUUID();
+        RequestPostProcessor aliceJwt = jwtUser(alice);
+        RequestPostProcessor bobJwt = jwtUser(bob);
+
+        permissions.put(bob, "EVERYONE");
+        String conversationId = createConversation(alice, bob);
+
+        UUID photoId = UUID.randomUUID();
+        UUID audioId = UUID.randomUUID();
+        when(mediaClient.validateMedia(photoId, alice)).thenReturn(true);
+        when(mediaClient.validateMedia(audioId, alice)).thenReturn(true);
+
+        mockMvc.perform(post("/api/v1/conversations/{id}/messages", conversationId)
+                        .with(aliceJwt)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"mediaId\":\"%s\",\"caption\":\"  Check this  \"}".formatted(photoId)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.messageType").value("MEDIA"))
+                .andExpect(jsonPath("$.mediaId").value(photoId.toString()))
+                .andExpect(jsonPath("$.content").value("Check this"));
+
+        mockMvc.perform(post("/api/v1/conversations/{id}/messages", conversationId)
+                        .with(aliceJwt)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"mediaId\":\"%s\",\"durationSeconds\":14}".formatted(audioId)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.messageType").value("AUDIO"))
+                .andExpect(jsonPath("$.mediaId").value(audioId.toString()))
+                .andExpect(jsonPath("$.durationSeconds").value(14));
+
+        // Negative duration and unvalidated media are rejected.
+        mockMvc.perform(post("/api/v1/conversations/{id}/messages", conversationId)
+                        .with(aliceJwt)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"mediaId\":\"%s\",\"durationSeconds\":-2}".formatted(audioId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+        UUID invalidMedia = UUID.randomUUID();
+        when(mediaClient.validateMedia(invalidMedia, alice)).thenReturn(false);
+        mockMvc.perform(post("/api/v1/conversations/{id}/messages", conversationId)
+                        .with(aliceJwt)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"mediaId\":\"%s\"}".formatted(invalidMedia)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+        // Cursor history preserves durationSeconds and inbox summary exposes messageType.
+        mockMvc.perform(get("/api/v1/conversations/{id}/messages/cursor", conversationId)
+                        .with(bobJwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].messageType").value("AUDIO"))
+                .andExpect(jsonPath("$.items[0].durationSeconds").value(14))
+                .andExpect(jsonPath("$.items[1].messageType").value("MEDIA"));
+
+        mockMvc.perform(get("/api/v1/conversations")
+                        .with(bobJwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].lastMessage.messageType").value("AUDIO"));
     }
 
     private String createConversation(UUID requester, UUID other) throws Exception {

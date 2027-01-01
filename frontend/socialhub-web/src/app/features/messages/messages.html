@@ -76,27 +76,26 @@
                 [attr.aria-current]="selectedConversationId() === conv.id ? 'true' : null"
                 (click)="openConversation(conv.id)"
               >
-                <span
-                  class="ig-avatar ig-inbox-avatar"
-                  aria-hidden="true"
-                  [style.background]="avatarTone(otherParticipantId(conv) || conv.id).bg"
-                  [style.color]="avatarTone(otherParticipantId(conv) || conv.id).fg"
-                >
-                  {{ initials(conversationName(conv)) }}
+                <span class="ig-avatar-wrap">
+                  <span
+                    class="ig-avatar ig-inbox-avatar"
+                    aria-hidden="true"
+                    [style.background]="avatarTone(otherParticipantId(conv) || conv.id).bg"
+                    [style.color]="avatarTone(otherParticipantId(conv) || conv.id).fg"
+                  >
+                    @if (profileAvatarUrl(otherParticipantId(conv)); as avatarUrl) {
+                      <img [src]="avatarUrl" [alt]="conversationName(conv)" class="ig-avatar-img" />
+                    } @else {
+                      {{ initials(conversationName(conv)) }}
+                    }
+                  </span>
+                  @if (conv.type === 'DIRECT' && getPeerOnline(conv)) {
+                    <span class="ig-avatar-online-dot" aria-label="Online now"></span>
+                  }
                 </span>
                 <span class="ig-inbox-content">
                   <span class="ig-inbox-top">
                     <strong class="ig-inbox-name">{{ conversationName(conv) }}</strong>
-                    @if (conv.type === 'DIRECT') {
-                      <span class="ig-inbox-presence">
-                        @if (getPeerOnline(conv)) {
-                          <span class="ig-online-dot" aria-label="Online now"></span>
-                          <span class="ig-inbox-presence-text">Online now</span>
-                        } @else if (getPeerLastSeen(conv); as lastSeen) {
-                          <span class="ig-inbox-presence-text">Last seen {{ formatRelativeTime(lastSeen) }}</span>
-                        }
-                      </span>
-                    }
                     <time class="ig-inbox-time" [attr.datetime]="conv.updatedAt">{{ formatRelativeTime(conv.updatedAt) }}</time>
                   </span>
                   <span class="ig-inbox-bottom">
@@ -105,7 +104,7 @@
                         @if (last.senderId === auth.currentUser()?.id) {
                           <span class="ig-preview-prefix">You: </span>
                         }
-                        {{ last.content }}
+                        {{ lastMessagePreviewText(conv) }}
                       } @else {
                         <span class="ig-preview-empty">No messages yet</span>
                       }
@@ -133,13 +132,22 @@
               <app-icon name="arrow-left" [size]="22" />
             </button>
             <a class="ig-thread-avatar-link" [routerLink]="['/users', otherParticipantId(conv)]" aria-label="View profile">
-              <span
-                class="ig-avatar ig-thread-avatar"
-                aria-hidden="true"
-                [style.background]="avatarTone(otherParticipantId(conv) || conv.id).bg"
-                [style.color]="avatarTone(otherParticipantId(conv) || conv.id).fg"
-              >
-                {{ initials(conversationName(conv)) }}
+              <span class="ig-avatar-wrap">
+                <span
+                  class="ig-avatar ig-thread-avatar"
+                  aria-hidden="true"
+                  [style.background]="avatarTone(otherParticipantId(conv) || conv.id).bg"
+                  [style.color]="avatarTone(otherParticipantId(conv) || conv.id).fg"
+                >
+                  @if (profileAvatarUrl(otherParticipantId(conv)); as avatarUrl) {
+                    <img [src]="avatarUrl" [alt]="conversationName(conv)" class="ig-avatar-img" />
+                  } @else {
+                    {{ initials(conversationName(conv)) }}
+                  }
+                </span>
+                @if (peerOnline() === true) {
+                  <span class="ig-avatar-online-dot small" aria-label="Online now"></span>
+                }
               </span>
             </a>
             <div class="ig-thread-title">
@@ -149,7 +157,7 @@
                   <span class="ig-online-dot" aria-label="Online now"></span>
                 }
               </div>
-              <span class="ig-thread-sub">{{ peerTyping() ? 'typing…' : peerPresence() }}</span>
+              <span class="ig-thread-sub" [class.typing]="peerTyping()">{{ peerTyping() ? 'typing…' : peerPresence() }}</span>
             </div>
             <a class="ig-thread-profile" [routerLink]="['/users', otherParticipantId(conv)]" aria-label="View profile">
               <app-icon name="user" [size]="18" />
@@ -157,157 +165,185 @@
             </a>
           </header>
 
-          <div
-            #messagesScroller
-            class="ig-thread-messages"
-            (scroll)="onMessagesScroll($event)"
-            role="log"
-            aria-label="Messages"
-          >
-            @if (loadingMessages() && messages().length === 0) {
-              <div class="ig-thread-loading" aria-label="Loading messages">
-                <div class="skeleton ig-msg-skeleton"></div>
-                <div class="skeleton ig-msg-skeleton own"></div>
-                <div class="skeleton ig-msg-skeleton"></div>
-                <div class="skeleton ig-msg-skeleton own short"></div>
-              </div>
-            } @else if (messagesError(); as err) {
-              <div class="ig-thread-error" role="alert">
-                <app-icon name="alert-circle" [size]="28" />
-                <p>{{ err }}</p>
-                <button type="button" class="btn btn-secondary btn-sm" (click)="reloadMessages()">Try again</button>
-              </div>
-            } @else if (messages().length === 0) {
-              <div class="ig-thread-blank">
-                <span class="ig-thread-blank-icon"><app-icon name="message" [size]="28" /></span>
-                <h3>No messages yet</h3>
-                <p>Say hi to {{ conversationName(conv) }} to start the conversation.</p>
-              </div>
-            } @else {
-              @if (messagesHasMore()) {
-                <button type="button" class="ig-load-more" (click)="loadMoreMessages()" [disabled]="loadingMessages()">
-                  <app-icon name="arrow-left" [size]="14" />
-                  {{ loadingMessages() ? 'Loading…' : 'Load earlier messages' }}
-                </button>
-              }
-              @for (msg of messages(); track msg.id; let i = $index) {
-                @if (isNewDay(i)) {
-                  <div class="ig-day-separator"><span>{{ formatDay(msg.createdAt) }}</span></div>
+          @if (!wsConnected()) {
+            <div class="ig-ws-banner" role="status">
+              <span class="ig-ws-dot" aria-hidden="true"></span>
+              <span>Live chat reconnecting — checking for updates automatically</span>
+            </div>
+          }
+
+          <div class="ig-thread-body">
+            <div
+              #messagesScroller
+              class="ig-thread-messages"
+              (scroll)="onMessagesScroll($event)"
+              role="log"
+              aria-label="Messages"
+            >
+              @if (loadingMessages() && messages().length === 0) {
+                <div class="ig-thread-loading" aria-label="Loading messages">
+                  <div class="skeleton ig-msg-skeleton"></div>
+                  <div class="skeleton ig-msg-skeleton own"></div>
+                  <div class="skeleton ig-msg-skeleton"></div>
+                  <div class="skeleton ig-msg-skeleton own short"></div>
+                </div>
+              } @else if (messagesError(); as err) {
+                <div class="ig-thread-error" role="alert">
+                  <app-icon name="alert-circle" [size]="28" />
+                  <p>{{ err }}</p>
+                  <button type="button" class="btn btn-secondary btn-sm" (click)="reloadMessages()">Try again</button>
+                </div>
+              } @else if (messages().length === 0) {
+                <div class="ig-thread-blank">
+                  <span class="ig-thread-blank-icon"><app-icon name="message" [size]="28" /></span>
+                  <h3>No messages yet</h3>
+                  <p>Say hi to {{ conversationName(conv) }} to start the conversation.</p>
+                </div>
+              } @else {
+                @if (messagesHasMore()) {
+                  <button type="button" class="ig-load-more" (click)="loadMoreMessages()" [disabled]="loadingMessages()">
+                    <app-icon name="arrow-left" [size]="14" />
+                    {{ loadingMessages() ? 'Loading…' : 'Load earlier messages' }}
+                  </button>
                 }
-                <div
-                  class="ig-message"
-                  [class.own]="isOwnMessage(msg)"
-                  [class.grouped]="isSameSender(i)"
-                  [class.group-end]="isGroupEnd(i)"
-                  [class.pending]="msg.pending"
-                  [class.failed]="msg.failed"
-                >
-                  @if (!isOwnMessage(msg)) {
-                    <span
-                      class="ig-avatar ig-msg-avatar"
-                      [class.is-hidden]="isSameSender(i)"
-                      aria-hidden="true"
-                      [style.background]="avatarTone(msg.senderId).bg"
-                      [style.color]="avatarTone(msg.senderId).fg"
-                    >
-                      {{ initials(conversationName(conv)) }}
-                    </span>
+                @for (msg of messages(); track msg.id; let i = $index) {
+                  @if (isNewDay(i)) {
+                    <div class="ig-day-separator"><span>{{ formatDay(msg.createdAt) }}</span></div>
                   }
-                  <div class="ig-msg-stack">
-                    <div class="ig-msg-bubble">
-                      @if (msg.messageType === 'AUDIO' && msg.mediaId) {
-                        <div class="ig-msg-audio">
-                          <audio [src]="getMediaUrlById(msg.mediaId!)" controls></audio>
-                          <span class="ig-audio-duration">{{ formatRecordingTime(msg.durationSeconds ?? 0) }}</span>
-                        </div>
-                      } @else if (msg.messageType === 'MEDIA' && msg.mediaId) {
-                        <div class="ig-msg-media">
-                          @if (isImageMessage(msg)) {
-                            <img [src]="getMediaUrlById(msg.mediaId!)" alt="Shared image" (click)="openMediaViewer(msg.mediaId!)" />
-                          } @else if (isVideoMessage(msg)) {
-                            <video [src]="getMediaUrlById(msg.mediaId!)" controls muted></video>
-                          }
-                          @if (msg.content) {
-                            <p class="ig-msg-text ig-msg-caption">{{ msg.content }}</p>
-                          }
-                        </div>
-                      } @else {
-                        <p class="ig-msg-text">{{ msg.content }}</p>
-                      }
-                    </div>
-                    @if (msg.failed) {
-                      <div class="ig-msg-meta">
-                        <span class="ig-msg-failed">Not sent</span>
-                        <button type="button" class="ig-msg-retry" (click)="retryMessage(msg)">Retry</button>
-                      </div>
-                    } @else if (msg.pending) {
-                      <div class="ig-msg-meta"><span>Sending…</span></div>
-                    } @else if (isGroupEnd(i) || isSeen(msg)) {
-                      <div class="ig-msg-meta">
-                        <time [attr.datetime]="msg.createdAt">{{ formatTime(msg.createdAt) }}</time>
-                        @if (isSeen(msg)) {
-                          <span class="ig-read-receipt">Seen</span>
+                  <div
+                    class="ig-message"
+                    [class.own]="isOwnMessage(msg)"
+                    [class.grouped]="isSameSender(i)"
+                    [class.group-end]="isGroupEnd(i)"
+                    [class.pending]="msg.pending"
+                    [class.failed]="msg.failed"
+                  >
+                    @if (!isOwnMessage(msg)) {
+                      <span
+                        class="ig-avatar ig-msg-avatar"
+                        [class.is-hidden]="isSameSender(i)"
+                        aria-hidden="true"
+                        [style.background]="avatarTone(msg.senderId).bg"
+                        [style.color]="avatarTone(msg.senderId).fg"
+                      >
+                        @if (profileAvatarUrl(msg.senderId); as avatarUrl) {
+                          <img [src]="avatarUrl" [alt]="conversationName(conv)" class="ig-avatar-img" />
+                        } @else {
+                          {{ initials(conversationName(conv)) }}
+                        }
+                      </span>
+                    }
+                    <div class="ig-msg-stack">
+                      <div class="ig-msg-bubble" [title]="formatTime(msg.createdAt)">
+                        @if (msg.messageType === 'AUDIO' && msg.mediaId) {
+                          <div class="ig-msg-audio">
+                            @if (getMediaUrlById(msg.mediaId); as audioUrl) {
+                              <audio [src]="audioUrl" controls preload="metadata"></audio>
+                            } @else if (isMediaFailed(msg.mediaId)) {
+                              <span class="ig-media-unavailable">Audio unavailable</span>
+                            } @else {
+                              <span class="ig-media-loading">Loading audio…</span>
+                            }
+                            <span class="ig-audio-duration">{{ formatRecordingTime(msg.durationSeconds ?? 0) }}</span>
+                          </div>
+                        } @else if (msg.messageType === 'MEDIA' && msg.mediaId) {
+                          <div class="ig-msg-media">
+                            @if (getMediaUrlById(msg.mediaId); as mediaUrl) {
+                              @if (isVideoMessage(msg)) {
+                                <video [src]="mediaUrl" controls muted playsinline></video>
+                              } @else {
+                                <button
+                                  type="button"
+                                  class="ig-media-zoom-btn"
+                                  (click)="openMediaViewer(msg.mediaId!, msg.content)"
+                                  aria-label="Open image viewer"
+                                >
+                                  <img [src]="mediaUrl" alt="Shared image" />
+                                </button>
+                              }
+                            } @else if (isMediaFailed(msg.mediaId)) {
+                              <span class="ig-media-unavailable">Media unavailable</span>
+                            } @else {
+                              <div class="skeleton ig-media-skeleton" aria-label="Loading media"></div>
+                            }
+                            @if (msg.content) {
+                              <p class="ig-msg-text ig-msg-caption">{{ msg.content }}</p>
+                            }
+                          </div>
+                        } @else {
+                          <p class="ig-msg-text">{{ msg.content }}</p>
                         }
                       </div>
-                    }
+                      @if (msg.failed) {
+                        <div class="ig-msg-meta">
+                          <span class="ig-msg-failed">Not sent</span>
+                          <button type="button" class="ig-msg-retry" (click)="retryMessage(msg)">Retry</button>
+                        </div>
+                      } @else if (msg.pending) {
+                        <div class="ig-msg-meta"><span>Sending…</span></div>
+                      } @else if (isGroupEnd(i) || isSeen(msg)) {
+                        <div class="ig-msg-meta">
+                          <time [attr.datetime]="msg.createdAt">{{ formatTime(msg.createdAt) }}</time>
+                          @if (isSeen(msg)) {
+                            <span class="ig-read-receipt">Seen</span>
+                          }
+                        </div>
+                      }
+                    </div>
                   </div>
-                </div>
+                }
+                <div #messagesEnd></div>
               }
-              <div #messagesEnd></div>
+            </div>
+
+            @if (showJumpToLatest()) {
+              <button type="button" class="ig-jump-latest" (click)="jumpToLatest()">
+                @if (unreadWhileScrolledUp() > 0) {
+                  <span>{{ unreadWhileScrolledUp() }} new {{ unreadWhileScrolledUp() === 1 ? 'message' : 'messages' }} ↓</span>
+                } @else {
+                  <span>Jump to latest ↓</span>
+                }
+              </button>
             }
           </div>
 
           <form class="ig-thread-compose" (submit)="$event.preventDefault(); onSubmitMessage(composer)">
-            <input
-              #fileInput
-              type="file"
-              accept="image/*,video/*"
-              (change)="onFileSelected($event)"
-              class="sr-only"
-              aria-label="Attach media"
-            />
-            <div class="ig-compose-toolbar">
-              <button
-                type="button"
-                class="ig-compose-btn"
-                (click)="triggerFileInput()"
-                aria-label="Attach photo or video"
-                [disabled]="attaching() || recording()"
-              >
-                <app-icon name="paperclip" [size]="22" />
-              </button>
-              <button
-                type="button"
-                class="ig-compose-btn ig-mic-btn"
-                (mousedown)="startRecording()"
-                (mouseup)="stopRecording()"
-                (mouseleave)="cancelRecording()"
-                (touchstart)="startRecording()"
-                (touchend)="stopRecording()"
-                aria-label="Hold to record voice message"
-                [disabled]="attaching() || recording()"
-                [class.recording]="recording()"
-              >
-                <app-icon name="mic" [size]="22" />
-              </button>
-            </div>
-            
+            @if (attachmentError(); as err) {
+              <div class="ig-attachment-error" role="alert">{{ err }}</div>
+            }
+
             @if (recording()) {
-              <div class="ig-recording-indicator">
+              <div class="ig-recording-indicator" role="status">
                 <span class="ig-recording-dot" aria-hidden="true"></span>
-                <span>Recording... {{ formatRecordingTime(recordingTime()) }}</span>
-                <button type="button" class="ig-recording-cancel" (click)="cancelRecording()" aria-label="Cancel recording">
-                  <app-icon name="x" [size]="16" />
+                <span class="ig-recording-label">Recording voice note… {{ formatRecordingTime(recordingTime()) }}</span>
+                <button
+                  type="button"
+                  class="btn btn-secondary btn-sm"
+                  (click)="stopRecording()"
+                >
+                  Stop
+                </button>
+                <button
+                  type="button"
+                  class="ig-recording-cancel"
+                  (click)="cancelRecording()"
+                  aria-label="Cancel recording"
+                >
+                  <app-icon name="trash" [size]="16" />
                 </button>
               </div>
             }
-            
+
             @if (attachmentPreview(); as media) {
               <div class="ig-attachment-preview">
-                @if (media.mimeType?.startsWith('image/')) {
-                  <img [src]="getMediaUrl(media)" alt="Attachment preview" />
-                } @else if (media.mimeType?.startsWith('video/')) {
-                  <video [src]="getMediaUrl(media)" muted></video>
+                @if (getMediaUrl(media); as previewUrl) {
+                  @if (media.mimeType?.startsWith('video/')) {
+                    <video [src]="previewUrl" muted></video>
+                  } @else {
+                    <img [src]="previewUrl" alt="Attachment preview" />
+                  }
+                } @else {
+                  <span class="ig-media-loading">Preparing preview…</span>
                 }
                 <button
                   type="button"
@@ -319,12 +355,12 @@
                 </button>
               </div>
             }
-            
+
             @if (audioPreview(); as audioUrl) {
               <div class="ig-audio-preview">
                 <audio [src]="audioUrl" controls></audio>
                 <div class="ig-audio-info">
-                  <span>Voice message</span>
+                  <span>{{ attaching() ? 'Uploading voice note…' : 'Voice message ready' }}</span>
                   <span>{{ formatRecordingTime(recordingTime()) }}</span>
                 </div>
                 <button
@@ -337,26 +373,82 @@
                 </button>
               </div>
             }
-            
-            @if (attachmentError(); as err) {
-              <div class="ig-attachment-error" role="alert">{{ err }}</div>
+
+            @if (attaching() && !audioPreview()) {
+              <div class="ig-attaching-status" role="status">
+                <span class="spinner" aria-hidden="true"></span>
+                <span>Uploading attachment…</span>
+              </div>
             }
-            
-            <div class="ig-compose-input-wrapper">
-              <textarea
-                #composer
-                class="ig-composer-input"
-                placeholder="Message..."
-                aria-label="Message"
-                rows="1"
-                (input)="onComposerInput(composer)"
-                (keydown.enter)="onKeydownEnter($event, composer)"
-              ></textarea>
+
+            <div class="ig-compose-row-bar">
+              <input
+                #fileInput
+                type="file"
+                accept="image/*,video/*"
+                (change)="onFileSelected($event)"
+                class="sr-only"
+                aria-label="Attach media"
+              />
+              <div class="ig-compose-toolbar">
+                <button
+                  type="button"
+                  class="ig-compose-btn"
+                  (click)="triggerFileInput()"
+                  aria-label="Attach photo or video"
+                  [disabled]="attaching() || recording()"
+                >
+                  <app-icon name="paperclip" [size]="20" />
+                </button>
+                <button
+                  type="button"
+                  class="ig-compose-btn ig-mic-btn"
+                  (click)="toggleRecording()"
+                  [attr.aria-label]="recording() ? 'Stop recording voice message' : 'Record voice message'"
+                  [attr.aria-pressed]="recording()"
+                  [disabled]="attaching()"
+                  [class.recording]="recording()"
+                >
+                  <app-icon name="mic" [size]="20" />
+                </button>
+              </div>
+
+              <div class="ig-compose-input-wrapper">
+                <textarea
+                  #composer
+                  class="ig-composer-input"
+                  placeholder="Message..."
+                  aria-label="Message"
+                  rows="1"
+                  [attr.maxlength]="maxMessageLength + 100"
+                  (input)="onComposerInput(composer)"
+                  (keydown.enter)="onKeydownEnter($event, composer)"
+                ></textarea>
+                @if (composerLength() > 1700) {
+                  <span
+                    class="ig-char-counter"
+                    [class.over]="composerLength() > maxMessageLength"
+                    aria-live="polite"
+                  >
+                    {{ composerLength() }} / {{ maxMessageLength }}
+                  </span>
+                }
+              </div>
+
+              <button
+                type="submit"
+                class="ig-send-btn"
+                [disabled]="
+                  attaching() ||
+                  recording() ||
+                  composerLength() > maxMessageLength ||
+                  (!composer.value.trim() && !attachmentPreview() && !audioPreview())
+                "
+                aria-label="Send message"
+              >
+                <app-icon name="send" [size]="20" />
+              </button>
             </div>
-            
-            <button type="submit" class="ig-send-btn" [disabled]="!composer.value.trim() && !attachmentPreview() && !audioPreview()" aria-label="Send message">
-              <app-icon name="send" [size]="20" />
-            </button>
           </form>
         </div>
       } @else if (selectedConversationId()) {
@@ -454,7 +546,11 @@
                     [style.background]="avatarTone(user.userId).bg"
                     [style.color]="avatarTone(user.userId).fg"
                   >
-                    {{ initials(user.displayName) }}
+                    @if (profileAvatarUrl(user.userId); as avatarUrl) {
+                      <img [src]="avatarUrl" [alt]="user.displayName" class="ig-avatar-img" />
+                    } @else {
+                      {{ initials(user.displayName) }}
+                    }
                   </span>
                   <span class="ig-compose-info">
                     <strong>{{ user.displayName }}</strong>
@@ -485,6 +581,31 @@
       <footer class="ig-modal-footer">
         <span>Press <kbd>Esc</kbd> to close</span>
       </footer>
+    </div>
+  }
+
+  <!-- Media Lightbox -->
+  @if (lightboxMedia(); as media) {
+    <div class="ig-lightbox-overlay" (click)="closeMediaViewer()"></div>
+    <div
+      class="ig-lightbox"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Media preview"
+      tabindex="-1"
+      (keydown)="onLightboxKeydown($event)"
+    >
+      <button type="button" class="ig-lightbox-close" (click)="closeMediaViewer()" aria-label="Close media preview">
+        <app-icon name="x" [size]="22" />
+      </button>
+      @if (media.mimeType?.startsWith('video/')) {
+        <video [src]="media.url" controls autoplay></video>
+      } @else {
+        <img [src]="media.url" [alt]="media.caption || 'Shared image'" />
+      }
+      @if (media.caption) {
+        <p class="ig-lightbox-caption">{{ media.caption }}</p>
+      }
     </div>
   }
 

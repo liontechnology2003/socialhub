@@ -3,6 +3,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, debounceTime, finalize, map, of, switchMap } from 'rxjs';
+import { apiErrorMessage } from '../../core/api-error';
 import { AuthService } from '../../core/auth.service';
 import { MediaService } from '../../core/media.service';
 import { ProfileService } from '../../core/profile.service';
@@ -11,11 +12,13 @@ import { MessagingService } from '../../core/messaging.service';
 import { MessagingInboxService } from '../../core/messaging-inbox.service';
 import {
   ConversationSummary,
+  MessageAck,
   MessageCursorResponse,
   MessageItem,
   MediaAsset,
   PublicProfile,
   ReadReceipt,
+  SendMessageRequest,
   SendMessageWsRequest,
   TypingIndicator,
   WebSocketMessage,
@@ -23,9 +26,13 @@ import {
 import { Icon } from '../../shared/icon';
 import { getAvatarTone, getInitials, formatRelativeTime } from '../../shared/avatar-utils';
 
+const MAX_MESSAGE_LENGTH = 2000;
+const MAX_ATTACHMENT_BYTES = 50 * 1024 * 1024;
+
 function formatRecordingTime(seconds: number): string {
-  const mins = Math.floor(seconds / 60);
-  const secs = seconds % 60;
+  const safe = Math.max(0, Math.floor(seconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
   return `${mins}:${secs.toString().padStart(2, '0')}`;
 }
 
@@ -42,6 +49,12 @@ interface ComposeUser {
   username: string;
 }
 
+interface LightboxMedia {
+  url: string;
+  mimeType: string | null;
+  caption: string | null;
+}
+
 @Component({
   selector: 'app-messages',
   imports: [ReactiveFormsModule, RouterLink, Icon],
@@ -51,17 +64,18 @@ interface ComposeUser {
 export class MessagesPage {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  private readonly auth = inject(AuthService);
+  protected readonly auth = inject(AuthService);
   private readonly mediaService = inject(MediaService);
   private readonly profileService = inject(ProfileService);
   private readonly social = inject(SocialGraphService);
   private readonly messaging = inject(MessagingService);
-  private readonly inbox = inject(MessagingInboxService);
+  protected readonly inbox = inject(MessagingInboxService);
 
   protected readonly initials = getInitials;
   protected readonly avatarTone = getAvatarTone;
   protected readonly formatRelativeTime = formatRelativeTime;
   protected readonly formatRecordingTime = formatRecordingTime;
+  protected readonly maxMessageLength = MAX_MESSAGE_LENGTH;
 
   // Template refs
   private readonly messagesScroller = viewChild<ElementRef<HTMLDivElement>>('messagesScroller');
@@ -74,12 +88,16 @@ export class MessagesPage {
   protected readonly unreadTotal = this.inbox.unreadTotal;
   protected readonly loading = this.inbox.loading;
   protected readonly error = this.inbox.error;
+  protected readonly wsConnected = this.messaging.wsConnected;
   protected readonly inboxQuery = signal('');
   protected readonly selectedConversationId = signal<string | null>(null);
 
-  // Per-participant profile cache
+  // Per-participant profile cache & resolved media cache
   private readonly profiles = signal<Record<string, PublicProfile>>({});
   private readonly requestedProfiles = new Set<string>();
+  protected readonly mediaAssets = signal<Record<string, MediaAsset>>({});
+  protected readonly failedMedia = signal<Record<string, boolean>>({});
+  private readonly requestedMedia = new Set<string>();
 
   // Thread state
   protected readonly messages = signal<ChatMessage[]>([]);
@@ -88,6 +106,8 @@ export class MessagesPage {
   protected readonly nextCursor = signal<string | null>(null);
   protected readonly messagesHasMore = signal(false);
   protected readonly peerTyping = signal(false);
+  protected readonly showJumpToLatest = signal(false);
+  protected readonly unreadWhileScrolledUp = signal(0);
   private readonly peerReadAt = signal<string | null>(null);
   protected readonly seenMessageId = computed(() => {
     const readAt = this.peerReadAt();
@@ -110,12 +130,12 @@ export class MessagesPage {
     return null;
   });
   protected readonly announcement = signal('');
-  
+
   // Presence state
   protected readonly peerOnline = signal<boolean | null>(null);
   protected readonly peerLastSeenAt = signal<string | null>(null);
   private presencePollHandle: ReturnType<typeof setInterval> | null = null;
-  
+
   private pollHandle: ReturnType<typeof setInterval> | null = null;
   private pollConversationId: string | null = null;
   private stickToBottom = true;
@@ -125,7 +145,7 @@ export class MessagesPage {
   private typingIdleTimer: ReturnType<typeof setTimeout> | null = null;
   private typingHideTimer: ReturnType<typeof setTimeout> | null = null;
 
-  // Compose state
+  // Compose modal state
   protected readonly composeOpen = signal(false);
   protected readonly composeSearch = new FormControl('');
   protected readonly composeQuery = signal('');
@@ -138,19 +158,24 @@ export class MessagesPage {
   protected readonly composeError = signal<string | null>(null);
   private lastFocusedElement: HTMLElement | null = null;
 
-  // Attachment state
+  // Composer / attachment / audio state
+  protected readonly composerLength = signal(0);
   protected readonly attaching = signal(false);
+  protected readonly attachmentKind = signal<'MEDIA' | 'AUDIO' | null>(null);
   protected readonly attachmentPreview = signal<MediaAsset | null>(null);
   protected readonly attachmentError = signal<string | null>(null);
   private pendingMedia: MediaAsset | null = null;
 
-  // Audio recording state
   protected readonly recording = signal(false);
   protected readonly recordingTime = signal(0);
   protected readonly audioPreview = signal<string | null>(null);
   private mediaRecorder: MediaRecorder | null = null;
   private audioChunks: Blob[] = [];
   private recordingTimer: ReturnType<typeof setInterval> | null = null;
+  private recordingCancelled = false;
+
+  // Media lightbox state
+  protected readonly lightboxMedia = signal<LightboxMedia | null>(null);
 
   // Computed views
   protected readonly selectedConversation = computed(() => {
@@ -164,7 +189,7 @@ export class MessagesPage {
     if (!query) return list;
     return list.filter((conv) => {
       const name = this.conversationName(conv).toLowerCase();
-      const preview = conv.lastMessage?.content.toLowerCase() ?? '';
+      const preview = this.lastMessagePreviewText(conv).toLowerCase();
       return name.includes(query) || preview.includes(query);
     });
   });
@@ -191,26 +216,20 @@ export class MessagesPage {
     if (!otherId) return '';
     const profile = this.profiles()[otherId];
     if (!profile) return '';
-    
-    // If showActivity is disabled, both online and lastSeenAt are null
+
     if (profile.online === null && profile.lastSeenAt === null) {
       return 'Direct message';
     }
-    
     if (profile.online === true) {
       return 'Online now';
     }
-    
     if (profile.lastSeenAt) {
       return `Last seen ${formatRelativeTime(profile.lastSeenAt)}`;
     }
-    
-    // Offline but no lastSeenAt (never been online or very old)
     return 'Direct message';
   });
 
   constructor() {
-    // Route param is the single source of truth for the open conversation.
     this.route.paramMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       const id = params.get('conversationId');
       if (id) {
@@ -227,13 +246,14 @@ export class MessagesPage {
       const connected = this.messaging.wsConnected();
       if (!conversationId || !connected) return;
 
-      // New messages are delivered once via the user queue; typing/read use
-      // the per-conversation topics. Re-runs when the connection recovers.
       const unsubscribeMessages = this.messaging.subscribeToMessages((message) => {
         if (message.conversationId === conversationId) {
           this.handleWebSocketMessage(message);
         }
       });
+      const unsubscribeAcks = this.messaging.subscribeToAcks((ack) =>
+        this.handleMessageAck(ack),
+      );
       const unsubscribeTyping = this.messaging.subscribeToTyping(conversationId, (indicator) =>
         this.handleTypingIndicator(indicator),
       );
@@ -243,13 +263,12 @@ export class MessagesPage {
       this.messaging.joinConversation(conversationId);
       onCleanup(() => {
         unsubscribeMessages();
+        unsubscribeAcks();
         unsubscribeTyping();
         unsubscribeRead();
       });
     });
 
-    // Polling is a slow fallback only while the WebSocket is disconnected.
-    // On (re)connect, stop polling and refresh the inbox and active thread.
     effect(() => {
       const connected = this.messaging.wsConnected();
       const conversationId = this.selectedConversationId();
@@ -274,7 +293,6 @@ export class MessagesPage {
       }
     });
 
-    // Resolve display profiles for participants of all conversations and friends.
     effect(() => {
       const myId = this.auth.currentUser()?.id;
       if (!myId) return;
@@ -288,7 +306,6 @@ export class MessagesPage {
       }
     });
 
-    // Debounced username lookup for compose.
     this.composeSearch
       .valueChanges.pipe(debounceTime(300), takeUntilDestroyed())
       .subscribe((value) => {
@@ -296,7 +313,6 @@ export class MessagesPage {
         this.lookupUsername(value ?? '');
       });
 
-    // Keep the newest message in view unless the user scrolled up to read history.
     effect(() => {
       const list = this.messages();
       const loading = this.loadingMessages();
@@ -311,7 +327,6 @@ export class MessagesPage {
       }
     });
 
-    // Focus the compose search when the modal opens.
     effect(() => {
       if (this.composeOpen()) {
         setTimeout(() => this.composeSearchInput()?.nativeElement.focus(), 0);
@@ -324,10 +339,12 @@ export class MessagesPage {
     this.stopPresencePolling();
     this.stopTyping();
     this.clearTypingTimers();
+    this.cancelRecording();
+    this.revokeAudioPreview();
     this.inbox.setActiveConversation(null);
   }
 
-  // --- Profiles ---------------------------------------------------------------
+  // --- Profiles & Media resolution -------------------------------------------
 
   private ensureProfile(userId: string): void {
     if (!userId || this.requestedProfiles.has(userId) || this.profiles()[userId]) return;
@@ -335,10 +352,39 @@ export class MessagesPage {
     this.profileService.getPublicProfile(userId).subscribe({
       next: (profile) => {
         this.profiles.update((map) => ({ ...map, [userId]: profile }));
+        if (profile.avatarMediaId) {
+          this.ensureMedia(profile.avatarMediaId);
+        }
       },
       error: () => {
-        // Allow a later retry when conversation data refreshes.
         this.requestedProfiles.delete(userId);
+      },
+    });
+  }
+
+  private ensureMediaForMessages(list: MessageItem[]): void {
+    for (const msg of list) {
+      if (msg.mediaId) {
+        this.ensureMedia(msg.mediaId);
+      }
+    }
+  }
+
+  private ensureMedia(mediaId: string): void {
+    if (!mediaId || this.requestedMedia.has(mediaId) || this.mediaAssets()[mediaId]) return;
+    this.requestedMedia.add(mediaId);
+    this.mediaService.getMedia(mediaId).subscribe({
+      next: (asset) => {
+        this.mediaAssets.update((map) => ({ ...map, [mediaId]: asset }));
+        this.failedMedia.update((map) => {
+          if (!map[mediaId]) return map;
+          const copy = { ...map };
+          delete copy[mediaId];
+          return copy;
+        });
+      },
+      error: () => {
+        this.failedMedia.update((map) => ({ ...map, [mediaId]: true }));
       },
     });
   }
@@ -346,6 +392,12 @@ export class MessagesPage {
   protected profileName(userId: string): string {
     const profile = this.profiles()[userId];
     return profile?.displayName?.trim() || 'User';
+  }
+
+  protected profileAvatarUrl(userId: string): string | null {
+    const avatarId = this.profiles()[userId]?.avatarMediaId;
+    if (!avatarId) return null;
+    return this.mediaAssets()[avatarId]?.url ?? null;
   }
 
   protected conversationName(conv: ConversationSummary): string {
@@ -365,7 +417,6 @@ export class MessagesPage {
     return conv.participantIds.find((pid) => pid !== myId) ?? '';
   }
 
-  /** Returns the peer's online status for inbox display. */
   protected getPeerOnline(conv: ConversationSummary): boolean {
     if (conv.type !== 'DIRECT') return false;
     const otherId = this.otherParticipantId(conv);
@@ -374,17 +425,23 @@ export class MessagesPage {
     return profile?.online === true;
   }
 
-  /** Returns the peer's last seen time for inbox display. */
   protected getPeerLastSeen(conv: ConversationSummary): string | null {
     if (conv.type !== 'DIRECT') return null;
     const otherId = this.otherParticipantId(conv);
     if (!otherId) return null;
     const profile = this.profiles()[otherId];
-    // Only show last seen if not online and lastSeenAt exists
-    // If both online and lastSeenAt are null, showActivity is disabled
     if (profile?.online === true) return null;
     if (profile?.online === null && profile?.lastSeenAt === null) return null;
     return profile?.lastSeenAt ?? null;
+  }
+
+  protected lastMessagePreviewText(conv: ConversationSummary): string {
+    const last = conv.lastMessage;
+    if (!last) return '';
+    if (last.content && last.content.trim()) return last.content;
+    if (last.messageType === 'AUDIO') return 'Voice message';
+    if (last.messageType === 'MEDIA') return 'Sent an attachment';
+    return '';
   }
 
   // --- Routing / conversation lifecycle --------------------------------------
@@ -398,6 +455,9 @@ export class MessagesPage {
     this.stopTyping();
     this.stopThreadPolling();
     this.stopPresencePolling();
+    this.cancelRecording();
+    this.clearAttachment();
+    this.removeAudioPreview();
     this.inbox.setActiveConversation(conversationId);
     this.selectedConversationId.set(conversationId);
     this.messages.set([]);
@@ -408,6 +468,9 @@ export class MessagesPage {
     this.peerReadAt.set(null);
     this.peerOnline.set(null);
     this.peerLastSeenAt.set(null);
+    this.showJumpToLatest.set(false);
+    this.unreadWhileScrolledUp.set(0);
+    this.composerLength.set(0);
     this.clearTypingTimers();
     this.stickToBottom = true;
     this.suppressAutoScroll = false;
@@ -421,6 +484,9 @@ export class MessagesPage {
     this.stopTyping();
     this.stopThreadPolling();
     this.stopPresencePolling();
+    this.cancelRecording();
+    this.clearAttachment();
+    this.removeAudioPreview();
     this.inbox.setActiveConversation(null);
     this.selectedConversationId.set(null);
     this.messages.set([]);
@@ -431,11 +497,14 @@ export class MessagesPage {
     this.peerReadAt.set(null);
     this.peerOnline.set(null);
     this.peerLastSeenAt.set(null);
+    this.showJumpToLatest.set(false);
+    this.unreadWhileScrolledUp.set(0);
+    this.composerLength.set(0);
     this.clearTypingTimers();
   }
 
   private refreshPeerPresence(conversationId: string): void {
-    const conv = this.conversations().find(c => c.id === conversationId);
+    const conv = this.conversations().find((c) => c.id === conversationId);
     if (!conv) return;
     const otherId = this.otherParticipantId(conv);
     if (!otherId) return;
@@ -445,7 +514,7 @@ export class MessagesPage {
         this.peerOnline.set(profile.online ?? null);
         this.peerLastSeenAt.set(profile.lastSeenAt ?? null);
       },
-      error: () => {}
+      error: () => {},
     });
   }
 
@@ -453,7 +522,7 @@ export class MessagesPage {
     if (this.presencePollHandle) return;
     this.presencePollHandle = setInterval(() => {
       this.refreshPeerPresence(conversationId);
-    }, 30000); // Poll every 30 seconds
+    }, 30000);
   }
 
   private stopPresencePolling(): void {
@@ -467,7 +536,7 @@ export class MessagesPage {
     void this.router.navigate(['/messages']);
   }
 
-  // --- Message loading --------------------------------------------------------
+  // --- Message loading -------------------------------------------------------
 
   protected loadMessages(conversationId: string, reset = true): void {
     const before = reset ? null : this.nextCursor();
@@ -484,8 +553,8 @@ export class MessagesPage {
       .subscribe({
         next: (res: MessageCursorResponse) => {
           if (this.selectedConversationId() !== conversationId) return;
-          // Cursor pages are newest-first; render oldest-first.
           const batch = [...res.items].reverse() as ChatMessage[];
+          this.ensureMediaForMessages(batch);
           this.messages.update((current) => (reset ? batch : [...batch, ...current]));
           this.nextCursor.set(res.nextCursor);
           this.messagesHasMore.set(!!res.nextCursor);
@@ -503,10 +572,11 @@ export class MessagesPage {
 
           if (reset) {
             this.stickToBottom = true;
+            this.showJumpToLatest.set(false);
+            this.unreadWhileScrolledUp.set(0);
             this.peerReadAt.set(null);
           }
 
-          // Mark read only up to the latest visible message.
           if (reset && res.items.length > 0) {
             this.markRead(conversationId, res.items[0].id);
           }
@@ -534,6 +604,19 @@ export class MessagesPage {
     const el = event.target as HTMLElement;
     const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
     this.stickToBottom = distance < 80;
+    if (this.stickToBottom) {
+      this.showJumpToLatest.set(false);
+      this.unreadWhileScrolledUp.set(0);
+    } else if (distance > 280) {
+      this.showJumpToLatest.set(true);
+    }
+  }
+
+  protected jumpToLatest(): void {
+    this.stickToBottom = true;
+    this.showJumpToLatest.set(false);
+    this.unreadWhileScrolledUp.set(0);
+    this.scrollToBottom();
   }
 
   private scrollToBottom(): void {
@@ -550,7 +633,7 @@ export class MessagesPage {
     );
   }
 
-  // --- Thread polling ---------------------------------------------------------
+  // --- Thread polling --------------------------------------------------------
 
   private startThreadPolling(conversationId: string): void {
     if (this.messaging.wsConnected()) return;
@@ -575,12 +658,12 @@ export class MessagesPage {
     const lastReal = [...current].reverse().find((m) => !m.pending && !m.failed);
 
     if (!lastReal) {
-      // Conversation may have started empty; look for the first incoming message.
       this.messaging.listMessages(conversationId, 0, 50).subscribe({
         next: (res) => {
           if (this.selectedConversationId() !== conversationId || res.messages.length === 0) return;
           if (this.messages().some((m) => !m.pending && !m.failed)) return;
           const batch = [...res.messages].reverse() as ChatMessage[];
+          this.ensureMediaForMessages(batch);
           this.messages.update((existing) => [
             ...batch,
             ...existing.filter((m) => m.pending || m.failed),
@@ -600,10 +683,15 @@ export class MessagesPage {
         const known = new Set(this.messages().map((m) => m.id));
         const fresh = incoming.filter((m) => !known.has(m.id));
         if (fresh.length === 0) return;
+        this.ensureMediaForMessages(fresh);
         this.messages.update((list) => [...list, ...fresh]);
         const latest = fresh[fresh.length - 1];
         this.markRead(conversationId, latest.id);
         this.updateInboxPreview(conversationId, latest);
+        if (!this.stickToBottom) {
+          this.showJumpToLatest.set(true);
+          this.unreadWhileScrolledUp.update((count) => count + fresh.length);
+        }
         if (latest.senderId !== this.auth.currentUser()?.id) {
           const conv = this.selectedConversation();
           this.announcement.set(
@@ -624,7 +712,8 @@ export class MessagesPage {
       lastMessage: {
         id: message.id,
         senderId: message.senderId,
-        content: message.content ?? '',
+        content: message.content ?? null,
+        messageType: message.messageType,
         createdAt: message.createdAt,
       },
       unreadCount: 0,
@@ -641,24 +730,39 @@ export class MessagesPage {
       content: message.content,
       messageType: message.type as MessageItem['messageType'],
       mediaId: message.mediaId ?? null,
+      durationSeconds: message.durationSeconds ?? null,
       createdAt: message.createdAt,
       editedAt: null,
     };
+    if (incoming.mediaId) {
+      this.ensureMedia(incoming.mediaId);
+    }
 
+    let added = false;
     this.messages.update((current) => {
       if (current.some((item) => item.id === incoming.id)) return current;
       const pendingIndex = current.findIndex(
-        (item) => item.pending && item.senderId === incoming.senderId && item.content === incoming.content,
+        (item) =>
+          item.pending &&
+          item.senderId === incoming.senderId &&
+          (incoming.mediaId
+            ? item.mediaId === incoming.mediaId
+            : !item.mediaId && item.content === incoming.content),
       );
       if (pendingIndex >= 0) {
         const updated = [...current];
         updated[pendingIndex] = incoming;
         return updated;
       }
+      added = true;
       return [...current, incoming];
     });
 
     this.updateInboxPreview(message.conversationId, incoming);
+    if (added && !this.stickToBottom) {
+      this.showJumpToLatest.set(true);
+      this.unreadWhileScrolledUp.update((count) => count + 1);
+    }
     if (message.senderId !== this.auth.currentUser()?.id) {
       this.peerTyping.set(false);
       this.markRead(message.conversationId, message.id);
@@ -666,6 +770,27 @@ export class MessagesPage {
       this.announcement.set(
         `New message from ${conversation ? this.conversationName(conversation) : 'someone'}`,
       );
+    }
+  }
+
+  private handleMessageAck(ack: MessageAck): void {
+    if (!ack.tempId) return;
+    if (ack.status === 'ERROR') {
+      this.messages.update((list) =>
+        list.map((m) => (m.id === ack.tempId ? { ...m, pending: false, failed: true } : m)),
+      );
+      return;
+    }
+    if (ack.status === 'SENT' && ack.messageId) {
+      this.messages.update((list) => {
+        const alreadyHasReal = list.some((m) => m.id === ack.messageId);
+        if (alreadyHasReal) {
+          return list.filter((m) => m.id !== ack.tempId);
+        }
+        return list.map((m) =>
+          m.id === ack.tempId ? { ...m, id: ack.messageId!, pending: false, failed: false } : m,
+        );
+      });
     }
   }
 
@@ -693,26 +818,22 @@ export class MessagesPage {
     if (!myId || receipt.userId === myId) return;
 
     const current = this.peerReadAt();
-    // Ignore stale or out-of-order receipts.
-    if (
-      current &&
-      new Date(receipt.readAt).getTime() <= new Date(current).getTime()
-    ) {
+    if (current && new Date(receipt.readAt).getTime() <= new Date(current).getTime()) {
       return;
     }
     this.peerReadAt.set(receipt.readAt);
   }
 
-  // --- Sending ----------------------------------------------------------------
+  // --- Sending ---------------------------------------------------------------
 
   protected sendMessage(content: string): void {
     const convId = this.selectedConversationId();
     const trimmed = content.trim();
     const user = this.auth.currentUser();
-    if (!convId || !trimmed || !user) return;
+    if (!convId || !trimmed || !user || trimmed.length > MAX_MESSAGE_LENGTH) return;
     this.stopTyping();
 
-    const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const tempId = this.createTempId();
     const optimistic: ChatMessage = {
       id: tempId,
       conversationId: convId,
@@ -727,8 +848,15 @@ export class MessagesPage {
     this.messages.update((list) => [...list, optimistic]);
     this.stickToBottom = true;
 
-    this.messaging.sendMessage(convId, { content: trimmed }).subscribe({
+    this.sendViaRest(convId, tempId, { content: trimmed });
+  }
+
+  private sendViaRest(convId: string, tempId: string, request: SendMessageRequest): void {
+    this.messaging.sendMessage(convId, request).subscribe({
       next: (serverMsg) => {
+        if (serverMsg.mediaId) {
+          this.ensureMedia(serverMsg.mediaId);
+        }
         this.messages.update((list) => {
           const withoutDuplicate = list.filter((m) => m.id !== tempId && m.id !== serverMsg.id);
           return [...withoutDuplicate, { ...serverMsg, pending: false, failed: false }];
@@ -746,10 +874,16 @@ export class MessagesPage {
   protected retryMessage(message: ChatMessage): void {
     if (!message.failed) return;
     this.messages.update((list) => list.filter((m) => m.id !== message.id));
-    this.sendMessage(message.content ?? '');
+    if (message.messageType === 'AUDIO' && message.mediaId) {
+      this.sendAudioMessage(message.mediaId, message.durationSeconds ?? 0);
+    } else if (message.messageType === 'MEDIA' && message.mediaId) {
+      this.sendMediaMessage(message.mediaId, message.content ?? null);
+    } else {
+      this.sendMessage(message.content ?? '');
+    }
   }
 
-  // --- Composer ---------------------------------------------------------------
+  // --- Composer --------------------------------------------------------------
 
   protected autoGrow(el: HTMLTextAreaElement): void {
     el.style.height = 'auto';
@@ -758,6 +892,7 @@ export class MessagesPage {
 
   protected onComposerInput(composer: HTMLTextAreaElement): void {
     this.autoGrow(composer);
+    this.composerLength.set(composer.value.length);
     const conversationId = this.selectedConversationId();
     if (!conversationId) return;
 
@@ -814,28 +949,32 @@ export class MessagesPage {
   }
 
   protected onSubmitMessage(composer: HTMLTextAreaElement): void {
+    if (this.attaching()) return;
     const content = composer.value.trim();
-    if (!content && !this.pendingMedia && !this.audioPreview()) return;
+    const kind = this.attachmentKind();
+    const media = this.pendingMedia;
+    if (!content && !media) return;
+    if (content.length > MAX_MESSAGE_LENGTH) return;
+
     composer.value = '';
+    this.composerLength.set(0);
     this.autoGrow(composer);
     this.stopTyping();
-    
-    if (this.pendingMedia && this.audioPreview()) {
-      // Audio message
-      this.sendAudioMessage(this.pendingMedia.id, this.recordingTime());
+
+    if (media && kind === 'AUDIO') {
+      const duration = this.recordingTime();
+      this.sendAudioMessage(media.id, duration);
       this.clearAttachment();
       this.removeAudioPreview();
-    } else if (this.pendingMedia) {
-      // Regular media (image/video)
-      this.sendMediaMessage(this.pendingMedia.id, content || null);
+    } else if (media && kind === 'MEDIA') {
+      this.sendMediaMessage(media.id, content || null);
       this.clearAttachment();
     } else {
-      // Text message
       this.sendMessage(content);
     }
   }
 
-  // --- Attachment handling ----------------------------------------------------
+  // --- Attachment handling ---------------------------------------------------
 
   protected triggerFileInput(): void {
     this.fileInput()?.nativeElement.click();
@@ -845,186 +984,229 @@ export class MessagesPage {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     if (!file) return;
-    
-    // Validate file type (images and videos)
+
     if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) {
       this.attachmentError.set('Please select an image or video file.');
       input.value = '';
       return;
     }
-    
-    // Validate file size (max 50MB)
-    const maxSize = 50 * 1024 * 1024;
-    if (file.size > maxSize) {
+
+    if (file.size > MAX_ATTACHMENT_BYTES) {
       this.attachmentError.set('File size must be less than 50MB.');
       input.value = '';
       return;
     }
-    
+
+    this.removeAudioPreview();
     this.attachmentError.set(null);
     this.attaching.set(true);
-    
+
     this.mediaService.uploadImage(file).subscribe({
       next: (media) => {
+        this.cacheMedia(media);
         this.pendingMedia = media;
+        this.attachmentKind.set('MEDIA');
         this.attachmentPreview.set(media);
         this.attaching.set(false);
       },
       error: (err) => {
-        this.attachmentError.set('Failed to upload file. Please try again.');
+        this.attachmentError.set(apiErrorMessage(err, 'Failed to upload file. Please try again.'));
         this.attaching.set(false);
-        console.error('Media upload failed:', err);
       },
     });
-    
+
     input.value = '';
   }
 
   protected removeAttachment(): void {
-    this.pendingMedia = null;
-    this.attachmentPreview.set(null);
-    this.attachmentError.set(null);
+    this.clearAttachment();
   }
 
   private clearAttachment(): void {
     this.pendingMedia = null;
+    this.attachmentKind.set(null);
     this.attachmentPreview.set(null);
     this.attachmentError.set(null);
   }
 
-  // Audio recording methods
+  // --- Voice recording -------------------------------------------------------
+
+  protected toggleRecording(): void {
+    if (this.recording()) {
+      this.stopRecording();
+    } else {
+      this.startRecording();
+    }
+  }
+
   protected startRecording(): void {
-    if (this.recording()) return;
-    
-    navigator.mediaDevices.getUserMedia({ audio: true })
-      .then(stream => {
+    if (this.recording() || this.attaching()) return;
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      this.attachmentError.set('Voice recording is not supported in this browser.');
+      return;
+    }
+
+    this.clearAttachment();
+    this.removeAudioPreview();
+    this.recordingCancelled = false;
+
+    navigator.mediaDevices
+      .getUserMedia({ audio: true })
+      .then((stream) => {
         this.mediaRecorder = new MediaRecorder(stream);
         this.audioChunks = [];
-        
+
         this.mediaRecorder.ondataavailable = (event) => {
           if (event.data.size > 0) {
             this.audioChunks.push(event.data);
           }
         };
-        
+
         this.mediaRecorder.onstop = () => {
+          if (this.recordingCancelled || this.audioChunks.length === 0) {
+            this.audioChunks = [];
+            return;
+          }
           const audioBlob = new Blob(this.audioChunks, { type: 'audio/webm' });
           const audioUrl = URL.createObjectURL(audioBlob);
+          this.revokeAudioPreview();
           this.audioPreview.set(audioUrl);
           this.uploadAudio(audioBlob);
         };
-        
+
         this.mediaRecorder.start();
         this.recording.set(true);
         this.recordingTime.set(0);
         this.recordingTimer = setInterval(() => {
-          this.recordingTime.update(t => t + 1);
+          this.recordingTime.update((t) => t + 1);
         }, 1000);
       })
-      .catch(err => {
+      .catch(() => {
         this.attachmentError.set('Could not access microphone. Please check permissions.');
-        console.error('Recording failed:', err);
       });
   }
 
   protected stopRecording(): void {
     if (!this.recording() || !this.mediaRecorder) return;
-    
+    this.recordingCancelled = false;
     this.mediaRecorder.stop();
-    this.mediaRecorder.stream.getTracks().forEach(track => track.stop());
+    this.mediaRecorder.stream.getTracks().forEach((track) => track.stop());
     this.recording.set(false);
-    
-    if (this.recordingTimer) {
-      clearInterval(this.recordingTimer);
-      this.recordingTimer = null;
-    }
+    this.clearRecordingTimer();
   }
 
   protected cancelRecording(): void {
+    this.recordingCancelled = true;
     if (this.mediaRecorder && this.recording()) {
       this.mediaRecorder.stop();
-      this.mediaRecorder.stream.getTracks().forEach(track => track.stop());
+      this.mediaRecorder.stream.getTracks().forEach((track) => track.stop());
     }
     this.recording.set(false);
     this.audioChunks = [];
-    this.audioPreview.set(null);
+    this.removeAudioPreview();
+    this.clearRecordingTimer();
+  }
+
+  protected removeAudioPreview(): void {
+    this.revokeAudioPreview();
+    if (this.attachmentKind() === 'AUDIO') {
+      this.clearAttachment();
+    }
     this.recordingTime.set(0);
-    
+  }
+
+  private revokeAudioPreview(): void {
+    const existing = this.audioPreview();
+    if (existing) {
+      URL.revokeObjectURL(existing);
+    }
+    this.audioPreview.set(null);
+  }
+
+  private clearRecordingTimer(): void {
     if (this.recordingTimer) {
       clearInterval(this.recordingTimer);
       this.recordingTimer = null;
     }
-  }
-
-  protected removeAudioPreview(): void {
-    if (this.audioPreview()) {
-      URL.revokeObjectURL(this.audioPreview()!);
-    }
-    this.audioPreview.set(null);
-    this.recordingTime.set(0);
   }
 
   private uploadAudio(audioBlob: Blob): void {
     this.attaching.set(true);
     this.attachmentError.set(null);
-    
+
     const file = new File([audioBlob], `voice-${Date.now()}.webm`, { type: 'audio/webm' });
-    
+
     this.mediaService.uploadImage(file).subscribe({
       next: (media) => {
+        this.cacheMedia(media);
         this.pendingMedia = media;
-        this.attachmentPreview.set(media);
+        this.attachmentKind.set('AUDIO');
         this.attaching.set(false);
-        this.audioPreview.set(null);
       },
       error: (err) => {
-        this.attachmentError.set('Failed to upload audio. Please try again.');
+        this.attachmentError.set(apiErrorMessage(err, 'Failed to upload voice message.'));
         this.attaching.set(false);
-        console.error('Audio upload failed:', err);
+        this.removeAudioPreview();
       },
     });
   }
 
-  /** Builds a media URL for preview. Uses the media service's public URL pattern. */
-  protected getMediaUrl(media: MediaAsset): string {
-    // Media service serves files at /api/v1/media/{mediaId}
-    return `/api/v1/media/${media.id}`;
+  private cacheMedia(media: MediaAsset): void {
+    this.requestedMedia.add(media.id);
+    this.mediaAssets.update((map) => ({ ...map, [media.id]: media }));
   }
 
-  /** Builds a media URL by media ID. */
-  protected getMediaUrlById(mediaId: string): string {
-    return `/api/v1/media/${mediaId}`;
+  protected getMediaUrl(media: MediaAsset): string | null {
+    return media.url ?? this.mediaAssets()[media.id]?.url ?? null;
   }
 
-  /** Checks if a message is an image media message. */
+  protected getMediaUrlById(mediaId: string): string | null {
+    return this.mediaAssets()[mediaId]?.url ?? null;
+  }
+
+  protected isMediaFailed(mediaId: string | null): boolean {
+    return !!mediaId && !!this.failedMedia()[mediaId];
+  }
+
   protected isImageMessage(msg: ChatMessage): boolean {
-    return msg.messageType === 'MEDIA' && msg.mediaId !== null;
+    return msg.messageType === 'MEDIA' && msg.mediaId !== null && !this.isVideoMessage(msg);
   }
 
-  /** Checks if a message is a video media message. 
-   * For now we treat all media as images; video detection would need mime type from message. */
   protected isVideoMessage(msg: ChatMessage): boolean {
-    return false; // Would need mime type info
+    if (msg.messageType !== 'MEDIA' || !msg.mediaId) return false;
+    return this.mediaAssets()[msg.mediaId]?.mimeType?.startsWith('video/') ?? false;
   }
 
-  /** Opens a media viewer (could be a modal in the future). */
-  protected openMediaViewer(mediaId: string): void {
-    window.open(`/api/v1/media/${mediaId}`, '_blank');
+  protected openMediaViewer(mediaId: string, caption: string | null = null): void {
+    const asset = this.mediaAssets()[mediaId];
+    if (!asset?.url) return;
+    this.lightboxMedia.set({ url: asset.url, mimeType: asset.mimeType, caption });
+  }
+
+  protected closeMediaViewer(): void {
+    this.lightboxMedia.set(null);
+  }
+
+  protected onLightboxKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      this.closeMediaViewer();
+    }
   }
 
   private sendMediaMessage(mediaId: string, caption: string | null): void {
     const convId = this.selectedConversationId();
     const user = this.auth.currentUser();
     if (!convId || !user) return;
-    
-    const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+    const tempId = this.createTempId();
     const optimistic: ChatMessage = {
       id: tempId,
       conversationId: convId,
       senderId: user.id,
       content: caption,
       messageType: 'MEDIA',
-      mediaId: mediaId,
+      mediaId,
       createdAt: new Date().toISOString(),
       editedAt: null,
       pending: true,
@@ -1032,31 +1214,34 @@ export class MessagesPage {
     this.messages.update((list) => [...list, optimistic]);
     this.stickToBottom = true;
 
-    const request: SendMessageWsRequest = {
-      conversationId: convId,
-      content: caption || null,
-      tempId,
-      mediaId: mediaId,
-      caption: caption || null,
-    };
-    
-    this.messaging.sendMessageWs(request);
+    if (this.messaging.wsConnected()) {
+      const request: SendMessageWsRequest = {
+        conversationId: convId,
+        content: caption || null,
+        tempId,
+        mediaId,
+        caption: caption || null,
+      };
+      this.messaging.sendMessageWs(request);
+    } else {
+      this.sendViaRest(convId, tempId, { mediaId, caption: caption || null });
+    }
   }
 
   private sendAudioMessage(mediaId: string, durationSeconds: number): void {
     const convId = this.selectedConversationId();
     const user = this.auth.currentUser();
     if (!convId || !user) return;
-    
-    const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+    const tempId = this.createTempId();
     const optimistic: ChatMessage = {
       id: tempId,
       conversationId: convId,
       senderId: user.id,
       content: null,
       messageType: 'AUDIO',
-      mediaId: mediaId,
-      durationSeconds: durationSeconds,
+      mediaId,
+      durationSeconds,
       createdAt: new Date().toISOString(),
       editedAt: null,
       pending: true,
@@ -1064,19 +1249,26 @@ export class MessagesPage {
     this.messages.update((list) => [...list, optimistic]);
     this.stickToBottom = true;
 
-    const request: SendMessageWsRequest = {
-      conversationId: convId,
-      content: null,
-      tempId,
-      mediaId: mediaId,
-      caption: null,
-      durationSeconds: durationSeconds,
-    };
-    
-    this.messaging.sendMessageWs(request);
+    if (this.messaging.wsConnected()) {
+      const request: SendMessageWsRequest = {
+        conversationId: convId,
+        content: null,
+        tempId,
+        mediaId,
+        caption: null,
+        durationSeconds,
+      };
+      this.messaging.sendMessageWs(request);
+    } else {
+      this.sendViaRest(convId, tempId, { mediaId, durationSeconds });
+    }
   }
 
-  // --- Inbox filtering --------------------------------------------------------
+  private createTempId(): string {
+    return `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  }
+
+  // --- Inbox filtering -------------------------------------------------------
 
   protected onInboxSearch(event: Event): void {
     this.inboxQuery.set((event.target as HTMLInputElement).value);
@@ -1086,7 +1278,7 @@ export class MessagesPage {
     this.inboxQuery.set('');
   }
 
-  // --- Compose modal ----------------------------------------------------------
+  // --- Compose modal ---------------------------------------------------------
 
   protected openCompose(): void {
     this.lastFocusedElement =
@@ -1202,9 +1394,11 @@ export class MessagesPage {
         this.closeCompose();
         void this.router.navigate(['/messages', conv.id]);
       },
-      error: () => {
+      error: (err) => {
         this.composeCreating.set(false);
-        this.composeError.set('Could not start conversation. Please try again.');
+        this.composeError.set(
+          apiErrorMessage(err, 'Could not start conversation. Please try again.'),
+        );
       },
     });
   }

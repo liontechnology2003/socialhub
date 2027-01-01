@@ -60,17 +60,20 @@ export class MessagingInboxService {
 
   private handleNewMessage(msg: WebSocketMessage): void {
     const isOwnMessage = msg.senderId === this.auth.currentUser()?.id;
+    let found = false;
     // Update the conversation's last message and unread count
     this.conversations.update((list) => {
       const idx = list.findIndex((c) => c.id === msg.conversationId);
       if (idx >= 0) {
+        found = true;
         const updated = [...list];
         updated[idx] = {
           ...updated[idx],
           lastMessage: {
             id: msg.id,
             senderId: msg.senderId,
-            content: msg.content ?? '',
+            content: msg.content ?? null,
+            messageType: msg.type,
             createdAt: msg.createdAt,
           },
           unreadCount:
@@ -84,6 +87,9 @@ export class MessagingInboxService {
       }
       return list;
     });
+    if (!found && this.auth.isAuthenticated()) {
+      this.refresh();
+    }
   }
 
   refresh(): void {

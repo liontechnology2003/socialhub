@@ -8,9 +8,11 @@ public record LastMessagePreview(
         UUID id,
         UUID senderId,
         String content,
+        String messageType,
         Instant createdAt) {
 
     public static LastMessagePreview from(com.socialhub.messaging.domain.Message m) {
-        return new LastMessagePreview(m.getId(), m.getSenderId(), m.getContent(), m.getCreatedAt());
+        return new LastMessagePreview(
+                m.getId(), m.getSenderId(), m.getContent(), m.getMessageType().name(), m.getCreatedAt());
     }
 }

@@ -18,7 +18,7 @@ import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerCo
  * Destination prefixes:
  * - /app - client-to-server messages (MessageMapping)
  * - /topic - server-to-client broadcast (not used for notifications)
- * - /user - user-specific messages (notifications, acks)
+ * - /user - user-specific messages (notifications, acks) - rewritten to /topic/user.* by JwtHandshakeInterceptor
  */
 @Configuration
 @EnableWebSocketMessageBroker
@@ -52,7 +52,10 @@ public class StompWebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
         // Broker destination prefixes (server -> client via SimpMessagingTemplate)
         // Using STOMP broker relay with RabbitMQ for multi-instance fan-out
-        registry.enableStompBrokerRelay("/topic", "/queue", "/user")
+        // NOTE: /user is intentionally omitted - RabbitMQ's STOMP plugin doesn't support
+        // Spring's /user namespace. JwtHandshakeInterceptor rewrites /user/queue/*
+        // subscriptions to /topic/user.{userId}.* topics which RabbitMQ supports.
+        registry.enableStompBrokerRelay("/topic", "/queue")
                 .setRelayHost(rabbitHost)
                 .setRelayPort(rabbitPort)
                 .setVirtualHost(rabbitVirtualHost)

@@ -88,4 +88,52 @@ class MessageBroadcastTests {
         assertThat(payload.get("recipientId")).isEqualTo(bob);
         assertThat(payload).doesNotContainKey("content");
     }
+
+    @Test
+    void audioMessageBroadcastsDurationSecondsAndAudioType() {
+        MessageRepository messageRepository = mock(MessageRepository.class);
+        ConversationParticipantRepository participantRepository = mock(ConversationParticipantRepository.class);
+        ConversationRepository conversationRepository = mock(ConversationRepository.class);
+        SimpMessagingTemplate messagingTemplate = mock(SimpMessagingTemplate.class);
+        OutboxService outboxService = mock(OutboxService.class);
+        RelationshipClient relationshipClient = mock(RelationshipClient.class);
+        MediaClient mediaClient = mock(MediaClient.class);
+        MessageService service = new MessageService(
+                messageRepository,
+                participantRepository,
+                conversationRepository,
+                messagingTemplate,
+                outboxService,
+                relationshipClient,
+                mediaClient,
+                2000);
+
+        UUID conversationId = UUID.randomUUID();
+        UUID alice = UUID.randomUUID();
+        UUID bob = UUID.randomUUID();
+        UUID audioMediaId = UUID.randomUUID();
+        Conversation conversation =
+                new Conversation(conversationId, ConversationType.DIRECT, null, Instant.now(), Instant.now());
+        ConversationParticipant aliceParticipant =
+                new ConversationParticipant(conversationId, alice, Instant.now(), null);
+        ConversationParticipant bobParticipant =
+                new ConversationParticipant(conversationId, bob, Instant.now(), null);
+
+        when(conversationRepository.findById(conversationId)).thenReturn(Optional.of(conversation));
+        when(participantRepository.findByConversationAndUser(conversationId, alice))
+                .thenReturn(Optional.of(aliceParticipant));
+        when(participantRepository.findByConversationId(conversationId))
+                .thenReturn(List.of(aliceParticipant, bobParticipant));
+        when(relationshipClient.getContext(bob))
+                .thenReturn(new RelationshipContext(false, false, false, false));
+        when(mediaClient.validateMedia(audioMediaId, alice)).thenReturn(true);
+        when(messageRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var message = service.sendAudioMessage(alice, conversationId, audioMediaId, 27);
+
+        assertThat(message.getDurationSeconds()).isEqualTo(27);
+        ArgumentCaptor<Object> broadcastCaptor = ArgumentCaptor.forClass(Object.class);
+        verify(messagingTemplate).convertAndSend(eq(MessagingDestinations.userMessages(bob)), broadcastCaptor.capture());
+        assertThat(broadcastCaptor.getValue().toString()).contains("durationSeconds=27", "type=AUDIO");
+    }
 }
