@@ -1,0 +1,190 @@
+<div class="ig-search-page">
+  <header class="ig-search-header">
+    <div class="ig-search-input-wrapper">
+      <app-icon name="search" [size]="20" class="ig-search-icon" />
+      <input
+        type="search"
+        class="ig-search-input"
+        [formControl]="searchControl"
+        placeholder="Search people, posts..."
+        autocomplete="off"
+        aria-label="Search"
+      />
+      @if (searchControl.value && searchControl.value.trim()) {
+        <button
+          type="button"
+          class="ig-search-clear"
+          (click)="searchControl.setValue('')"
+          aria-label="Clear search"
+        >
+          <app-icon name="x" [size]="16" />
+        </button>
+      }
+    </div>
+  </header>
+
+  <nav class="ig-search-tabs" role="tablist" aria-label="Search categories">
+    <button
+      role="tab"
+      class="ig-search-tab"
+      [class.active]="activeTab() === 'people'"
+      (click)="setTab('people')"
+      aria-selected="activeTab() === 'people'"
+    >
+      <app-icon name="search" [size]="18" class="ig-tab-icon" />
+      <span>People</span>
+    </button>
+    <button
+      role="tab"
+      class="ig-search-tab"
+      [class.active]="activeTab() === 'posts'"
+      (click)="setTab('posts')"
+      aria-selected="activeTab() === 'posts'"
+    >
+      <app-icon name="search" [size]="18" class="ig-tab-icon" />
+      <span>Posts</span>
+    </button>
+  </nav>
+
+  @if (activeTab() === 'people') {
+    <section class="ig-search-results" aria-label="People results">
+      @if (loadingUsers() && users().length === 0) {
+        <div class="ig-search-loading">
+          <div class="ig-spinner"></div>
+          <p>Searching people...</p>
+        </div>
+      } @else if (errorUsers()) {
+        <div class="ig-search-error">
+          <app-icon name="alert-circle" [size]="24" />
+          <p>{{ errorUsers() }}</p>
+        </div>
+      } @else if (users().length === 0 && searchControl.value?.trim()) {
+        <div class="ig-search-empty">
+          <app-icon name="users" [size]="48" />
+          <p>No users found for "{{ searchControl.value }}"</p>
+        </div>
+      } @else {
+        <ul class="ig-user-list">
+          @for (user of users(); track user.userId) {
+            <li class="ig-user-item">
+              <a [routerLink]="['/users', user.userId]" class="ig-user-link">
+                <div class="ig-user-avatar" [style.background-color]="avatarTone(user.userId)">
+                  @if (user.avatarMediaId) {
+                    <!-- Avatar image would go here -->
+                  } @else {
+                    <span>{{ initials(user.displayName) }}</span>
+                  }
+                </div>
+                <div class="ig-user-info">
+                  <div class="ig-user-name">{{ user.displayName }}</div>
+                  <div class="ig-user-handle">@{{ user.username || 'user' }}</div>
+                </div>
+              </a>
+            </li>
+          }
+        </ul>
+
+        @if (usersHasMore()) {
+          <button
+            class="ig-load-more"
+            (click)="loadMoreUsers()"
+            [disabled]="loadingUsers()"
+          >
+            @if (loadingUsers()) {
+              <div class="ig-spinner ig-spinner--small"></div>
+              <span>Loading...</span>
+            } @else {
+              <span>Load more people</span>
+            }
+          </button>
+        }
+      }
+    </section>
+  }
+
+  @if (activeTab() === 'posts') {
+    <section class="ig-search-results" aria-label="Posts results">
+      @if (loadingPosts() && posts().length === 0) {
+        <div class="ig-search-loading">
+          <div class="ig-spinner"></div>
+          <p>Searching posts...</p>
+        </div>
+      } @else if (errorPosts()) {
+        <div class="ig-search-error">
+          <app-icon name="alert-circle" [size]="24" />
+          <p>{{ errorPosts() }}</p>
+        </div>
+      } @else if (posts().length === 0 && searchControl.value?.trim()) {
+        <div class="ig-search-empty">
+          <app-icon name="image" [size]="48" />
+          <p>No posts found for "{{ searchControl.value }}"</p>
+        </div>
+      } @else {
+        <div class="ig-post-grid">
+          @for (post of posts(); track post.id) {
+            <article class="ig-post-card" [routerLink]="['/posts', post.id]">
+              @if (post.media && post.media.length > 0) {
+                <div class="ig-post-image-wrapper">
+                  <img
+                    [src]="post.media[0].url"
+                    [alt]="'Post image'"
+                    class="ig-post-image"
+                    loading="lazy"
+                  />
+                  <span class="ig-badge ig-badge--{{ post.audience.toLowerCase() }}">
+                    {{ post.audience }}
+                  </span>
+                </div>
+              } @else {
+                <div class="ig-post-text-preview">
+                  <p>{{ formatPreview(post.bodyPreview) }}</p>
+                </div>
+              }
+              <div class="ig-post-meta">
+                <div class="ig-post-author">
+                  <div class="ig-author-avatar" [style.background-color]="avatarTone(post.authorId)">
+                    @if (post.authorAvatarMediaId) {
+                      <!-- Avatar image -->
+                    } @else {
+                      <span>{{ initials(post.authorDisplayName) }}</span>
+                    }
+                  </div>
+                  <span class="ig-author-name">{{ post.authorDisplayName }}</span>
+                </div>
+                <div class="ig-post-stats">
+                  <span class="ig-stat">
+                    <app-icon name="heart" [size]="14" />
+                    {{ post.reactionCount }}
+                  </span>
+                  <span class="ig-stat">
+                    <app-icon name="message" [size]="14" />
+                    {{ post.commentCount }}
+                  </span>
+                  <span class="ig-stat">
+                    <app-icon name="share" [size]="14" />
+                    {{ post.shareCount }}
+                  </span>
+                </div>
+              </div>
+            </article>
+          }
+        </div>
+
+        @if (postsHasMore()) {
+          <button
+            class="ig-load-more"
+            (click)="loadMorePosts()"
+            [disabled]="loadingPosts()"
+          >
+            @if (loadingPosts()) {
+              <div class="ig-spinner ig-spinner--small"></div>
+              <span>Loading...</span>
+            } @else {
+              <span>Load more posts</span>
+            }
+          </button>
+        }
+      }
+    </section>
+  }
+</div>

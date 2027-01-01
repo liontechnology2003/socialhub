@@ -24,6 +24,7 @@ import com.socialhub.content.web.dto.CreatePostRequest;
 import com.socialhub.content.web.dto.PageResponse;
 import com.socialhub.content.web.dto.PostMediaResponse;
 import com.socialhub.content.web.dto.PostResponse;
+import com.socialhub.content.web.dto.PostSearchResponse;
 import com.socialhub.content.web.dto.UpdatePostRequest;
 import com.socialhub.platform.common.outbox.OutboxService;
 import com.socialhub.platform.common.security.CurrentUser;
@@ -37,6 +38,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -147,6 +150,66 @@ public class PostService {
         }
         String nextCursor = hasMore ? encodeCursor(scanned.get(scanned.size() - 1)) : null;
         return new PageResponse<>(items, nextCursor, hasMore);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<PostSearchResponse> searchPosts(String query, String cursor, int limit) {
+        if (query == null || query.trim().isEmpty()) {
+            return Page.empty(PageRequest.of(0, limit));
+        }
+        String trimmed = query.trim();
+        UUID viewerId = CurrentUser.requireId();
+        int pageSize = resolvePageSize(limit);
+
+        Page<Post> candidates;
+        try {
+            candidates = postRepository.searchPublishedPosts(trimmed, viewerId, PageRequest.of(0, pageSize + 1));
+        } catch (Exception e) {
+            candidates = postRepository.searchPublishedPostsFallback(trimmed, viewerId, PageRequest.of(0, pageSize + 1));
+        }
+
+        boolean hasMore = candidates.getTotalElements() > pageSize;
+        List<Post> scanned = hasMore ? candidates.getContent().subList(0, pageSize) : candidates.getContent();
+
+        List<PostSearchResponse> items = new ArrayList<>();
+        for (Post post : scanned) {
+            items.add(toSearchResponse(post, viewerId));
+        }
+
+        String nextCursor = hasMore ? encodeSearchCursor(scanned.get(scanned.size() - 1)) : null;
+        return new PageImpl<>(items, PageRequest.of(0, pageSize), hasMore ? candidates.getTotalElements() : items.size());
+    }
+
+    private PostSearchResponse toSearchResponse(Post post, UUID viewerId) {
+        String bodyPreview = post.getBody();
+        if (bodyPreview != null && bodyPreview.length() > 200) {
+            bodyPreview = bodyPreview.substring(0, 200) + "...";
+        }
+        List<PostMediaResponse> media = loadMedia(post.getId());
+        long reactionCount = reactionRepository.countByPostId(post.getId());
+        long commentCount = commentRepository.countByPostIdAndStatus(post.getId(), CommentStatus.ACTIVE);
+        long shareCount = postShareRepository.countByOriginalPostId(post.getId());
+
+        // Load author info - for search results we need minimal author info
+        // In a real app, this would be a batch lookup or cached
+        return new PostSearchResponse(
+                post.getId(),
+                post.getAuthorId(),
+                "Author", // Would need profile service lookup
+                null, // avatar
+                bodyPreview,
+                media,
+                post.getAudience(),
+                post.getStatus(),
+                (int) reactionCount,
+                (int) commentCount,
+                (int) shareCount,
+                post.getCreatedAt());
+    }
+
+    private String encodeSearchCursor(Post post) {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(
+                (post.getCreatedAt().toEpochMilli() + "|" + post.getId()).getBytes(StandardCharsets.UTF_8));
     }
 
     @Transactional

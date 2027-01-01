@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
@@ -8,6 +8,7 @@ import {
   PublicProfile,
   UpdatePrivacyRequest,
   UpdateProfileRequest,
+  UserSearchPageResponse,
 } from './api.models';
 
 @Injectable({ providedIn: 'root' })
@@ -49,5 +50,14 @@ export class ProfileService {
   /** Checks if a username is available (returns 200 if taken, 404 if available). */
   getPublicProfileByUsername(username: string): Observable<PublicProfile> {
     return this.http.get<PublicProfile>(`/api/v1/users/by-username/${encodeURIComponent(username)}`);
+  }
+
+  /** Search users by display name or username. */
+  searchUsers(query: string, page = 0, size = 20): Observable<UserSearchPageResponse> {
+    const params = new HttpParams()
+      .set('q', query)
+      .set('page', page)
+      .set('size', size);
+    return this.http.get<UserSearchPageResponse>('/api/v1/users/search', { params });
   }
 }

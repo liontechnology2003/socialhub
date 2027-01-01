@@ -9,6 +9,7 @@ import com.socialhub.content.web.dto.CreateCommentRequest;
 import com.socialhub.content.web.dto.CreatePostRequest;
 import com.socialhub.content.web.dto.PageResponse;
 import com.socialhub.content.web.dto.PostResponse;
+import com.socialhub.content.web.dto.PostSearchResponse;
 import com.socialhub.content.web.dto.ReactionRequest;
 import com.socialhub.content.web.dto.ReactionResponse;
 import com.socialhub.content.web.dto.ShareRequest;
@@ -16,6 +17,7 @@ import com.socialhub.content.web.dto.ShareResponse;
 import com.socialhub.content.web.dto.UpdatePostRequest;
 import jakarta.validation.Valid;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -65,6 +67,14 @@ public class PostController {
     @GetMapping("/{postId}")
     public PostResponse get(@PathVariable UUID postId) {
         return postService.get(postId);
+    }
+
+    @GetMapping("/search")
+    public Page<PostSearchResponse> searchPosts(
+            @RequestParam String q,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(defaultValue = "20") int limit) {
+        return postService.searchPosts(q, cursor, limit);
     }
 
     @PatchMapping("/{postId}")

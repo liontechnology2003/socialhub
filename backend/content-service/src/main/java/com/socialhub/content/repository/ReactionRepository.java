@@ -14,6 +14,8 @@ public interface ReactionRepository extends JpaRepository<Reaction, UUID> {
 
     List<Reaction> findByPostId(UUID postId);
 
+    long countByPostId(UUID postId);
+
     @Modifying
     @Query("delete from Reaction r where r.postId = :postId")
     void deleteAllByPostId(UUID postId);

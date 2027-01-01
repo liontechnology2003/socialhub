@@ -93,6 +93,12 @@ export const routes: Routes = [
       import('./features/notifications/notifications').then((module) => module.NotificationsPage),
   },
   {
+    path: 'search',
+    title: 'Search · SocialHub',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/search/search').then((module) => module.SearchPage),
+  },
+  {
     path: '**',
     redirectTo: '',
   },

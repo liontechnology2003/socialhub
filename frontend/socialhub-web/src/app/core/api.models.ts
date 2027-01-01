@@ -485,3 +485,72 @@ export interface MarkNotificationReadWsResponse {
 export interface MarkAllNotificationsReadWsResponse {
   count: number;
 }
+
+// --- Search ---------------------------------------------------------------------
+export interface UserSearchResponse {
+  userId: string;
+  displayName: string;
+  username: string | null;
+  avatarMediaId: string | null;
+  accountVisibility: string | null;
+  restricted: boolean;
+  online: boolean | null;
+  lastSeenAt: string | null;
+}
+
+export interface UserSearchPageResponse {
+  content: UserSearchResponse[];
+  empty: boolean;
+  first: boolean;
+  last: boolean;
+  number: number;
+  numberOfElements: number;
+  pageable: {
+    offset: number;
+    pageNumber: number;
+    pageSize: number;
+    paged: boolean;
+    sort: { empty: boolean; sorted: boolean; unsorted: boolean };
+    unpaged: boolean;
+  };
+  size: number;
+  sort: { empty: boolean; sorted: boolean; unsorted: boolean };
+  totalElements: number;
+  totalPages: number;
+}
+
+export interface PostSearchResponse {
+  id: string;
+  authorId: string;
+  authorDisplayName: string;
+  authorAvatarMediaId: string | null;
+  bodyPreview: string | null;
+  media: PostMedia[];
+  audience: string;
+  status: string;
+  reactionCount: number;
+  commentCount: number;
+  shareCount: number;
+  createdAt: string;
+}
+
+export interface PostSearchPageResponse {
+  content: PostSearchResponse[];
+  empty: boolean;
+  first: boolean;
+  last: boolean;
+  number: number;
+  numberOfElements: number;
+  pageable: {
+    offset: number;
+    pageNumber: number;
+    pageSize: number;
+    paged: boolean;
+    sort: { empty: boolean; sorted: boolean; unsorted: boolean };
+    unpaged: boolean;
+  };
+  size: number;
+  sort: { empty: boolean; sorted: boolean; unsorted: boolean };
+  totalElements: number;
+  totalPages: number;
+}

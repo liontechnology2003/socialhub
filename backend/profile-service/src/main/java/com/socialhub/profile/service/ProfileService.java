@@ -13,11 +13,14 @@ import com.socialhub.profile.web.dto.PrivacySettingsResponse;
 import com.socialhub.profile.web.dto.PublicProfileResponse;
 import com.socialhub.profile.web.dto.UpdatePrivacyRequest;
 import com.socialhub.profile.web.dto.UpdateProfileRequest;
+import com.socialhub.profile.web.dto.UserSearchResponse;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -243,6 +246,10 @@ public class ProfileService {
             displayName = displayName.substring(0, 100);
         }
         UserProfile profile = profileRepository.saveAndFlush(new UserProfile(userId, displayName, now));
+        if (username != null && !username.isBlank()) {
+            profile.updateUsername(username.trim(), now);
+            profileRepository.saveAndFlush(profile);
+        }
         PrivacySettings privacy = privacyRepository.saveAndFlush(new PrivacySettings(userId, now));
         return new Stored(profile, privacy);
     }
@@ -270,6 +277,40 @@ public class ProfileService {
                 privacy.getMessagePermission(),
                 privacy.isShowActivity(),
                 privacy.getUpdatedAt());
+    }
+
+    /**
+     * Searches users by display name or username.
+     * Returns lightweight summaries for search results.
+     */
+    @Transactional(readOnly = true)
+    public Page<UserSearchResponse> searchUsers(String query, Pageable pageable) {
+        if (query == null || query.trim().isEmpty()) {
+            return Page.empty(pageable);
+        }
+        String trimmed = query.trim();
+        // Try pg_trgm search first, fallback to ILIKE
+        Page<UserProfile> profiles;
+        try {
+            profiles = profileRepository.searchByDisplayNameOrUsername(trimmed, pageable);
+        } catch (Exception e) {
+            profiles = profileRepository.searchByDisplayNameOrUsernameFallback(trimmed, pageable);
+        }
+        return profiles.map(this::toUserSearchResponse);
+    }
+
+    private UserSearchResponse toUserSearchResponse(UserProfile profile) {
+        // For search results, we don't check privacy settings - we just return basic info
+        // The client will handle visibility when viewing the full profile
+        return new UserSearchResponse(
+                profile.getUserId(),
+                profile.getDisplayName(),
+                profile.getUsername(),
+                profile.getAvatarMediaId(),
+                null, // account visibility not loaded for search
+                false,
+                profile.isOnline(),
+                profile.getLastSeenAt());
     }
 
     private record Stored(UserProfile profile, PrivacySettings privacy) {}

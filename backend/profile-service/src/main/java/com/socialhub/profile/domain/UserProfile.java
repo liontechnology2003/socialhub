@@ -27,6 +27,9 @@ public class UserProfile {
     @Column(name = "cover_media_id")
     private UUID coverMediaId;
 
+    @Column(name = "username", length = 100)
+    private String username;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -44,6 +47,7 @@ public class UserProfile {
     public UserProfile(UUID userId, String displayName, Instant createdAt) {
         this.userId = userId;
         this.displayName = displayName;
+        this.username = displayName; // Default username to displayName
         this.createdAt = createdAt;
         this.updatedAt = createdAt;
         this.online = false;
@@ -68,6 +72,14 @@ public class UserProfile {
 
     public UUID getCoverMediaId() {
         return coverMediaId;
+    }
+
+    public String getUsername() {
+        return username;
+    }
+
+    public void setUsername(String username) {
+        this.username = username;
     }
 
     public Instant getCreatedAt() {
@@ -113,6 +125,13 @@ public class UserProfile {
             this.coverMediaId = coverMediaId;
         }
         this.updatedAt = now;
+    }
+
+    public void updateUsername(String username, Instant now) {
+        if (username != null) {
+            this.username = username;
+            this.updatedAt = now;
+        }
     }
 
     public void updatePresence(boolean online, Instant now) {
