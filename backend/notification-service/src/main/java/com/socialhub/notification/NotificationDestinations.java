@@ -13,11 +13,16 @@ import java.util.UUID;
 public final class NotificationDestinations {
 
     public static final String USER_NOTIFICATIONS_SUBSCRIPTION = "/user/queue/notifications";
+    public static final String USER_NOTIFICATIONS_ACK_SUBSCRIPTION = "/user/queue/notifications.ack";
     public static final String USER_TOPIC_PREFIX = "/topic/user.";
 
     private NotificationDestinations() {}
 
     public static String userNotifications(UUID userId) {
         return USER_TOPIC_PREFIX + userId + ".notifications";
+    }
+
+    public static String userNotificationsAck(UUID userId) {
+        return USER_TOPIC_PREFIX + userId + ".notifications.ack";
     }
 }

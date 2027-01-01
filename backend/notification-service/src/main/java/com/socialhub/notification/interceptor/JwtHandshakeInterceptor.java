@@ -6,6 +6,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -32,7 +34,9 @@ import org.springframework.web.socket.server.HandshakeInterceptor;
 public class JwtHandshakeInterceptor implements HandshakeInterceptor, ChannelInterceptor {
 
     private static final Logger log = LoggerFactory.getLogger(JwtHandshakeInterceptor.class);
-    private static final String USER_QUEUE_DESTINATION_PREFIX = "/user/queue/";
+    private static final String USER_QUEUE_DESTINATION_PREFIX = "/user/";
+    private static final Pattern USER_TOPIC_DESTINATION =
+            Pattern.compile("^/topic/user\\.([0-9a-fA-F-]+)\\.notifications(?:\\.ack)?$");
 
     private final JwtDecoder jwtDecoder;
 
@@ -82,6 +86,7 @@ public class JwtHandshakeInterceptor implements HandshakeInterceptor, ChannelInt
             if (rewritten != null) {
                 return withDestination(message, accessor, rewritten);
             }
+            authorizeUserTopicSubscription(destination, accessor.getUser());
         }
         return message;
     }
@@ -94,10 +99,24 @@ public class JwtHandshakeInterceptor implements HandshakeInterceptor, ChannelInt
         if (NotificationDestinations.USER_NOTIFICATIONS_SUBSCRIPTION.equals(destination)) {
             return NotificationDestinations.userNotifications(requireUserId(principal));
         }
+        if (NotificationDestinations.USER_NOTIFICATIONS_ACK_SUBSCRIPTION.equals(destination)) {
+            return NotificationDestinations.userNotificationsAck(requireUserId(principal));
+        }
         if (destination != null && destination.startsWith(USER_QUEUE_DESTINATION_PREFIX)) {
             throw new IllegalArgumentException("Invalid user subscription");
         }
         return null;
+    }
+
+    private void authorizeUserTopicSubscription(String destination, Principal principal) {
+        if (destination == null || !destination.startsWith(NotificationDestinations.USER_TOPIC_PREFIX)) {
+            return;
+        }
+        UUID userId = requireUserId(principal);
+        Matcher matcher = USER_TOPIC_DESTINATION.matcher(destination);
+        if (!matcher.matches() || !userId.equals(UUID.fromString(matcher.group(1)))) {
+            throw new IllegalArgumentException("Not authorized to subscribe to another user's notifications");
+        }
     }
 
     private UUID requireUserId(Principal principal) {

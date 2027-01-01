@@ -1,5 +1,6 @@
 package com.socialhub.notification.service;
 
+import com.socialhub.notification.NotificationDestinations;
 import com.socialhub.notification.domain.Notification;
 import com.socialhub.notification.domain.NotificationType;
 import com.socialhub.notification.repository.NotificationRepository;
@@ -73,9 +74,8 @@ public class NotificationService {
                     notification.isRead(),
                     notification.getCreatedAt());
 
-            messagingTemplate.convertAndSendToUser(
-                    notification.getUserId().toString(),
-                    "/queue/notifications",
+            messagingTemplate.convertAndSend(
+                    NotificationDestinations.userNotifications(notification.getUserId()),
                     response);
         } catch (Exception ex) {
             log.warn("Failed to broadcast notification {} via WebSocket", notification.getId(), ex);

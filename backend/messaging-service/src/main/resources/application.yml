@@ -55,6 +55,7 @@ socialhub:
   clients:
     profile-service-url: ${PROFILE_SERVICE_URI:http://localhost:8082}
     social-graph-service-url: ${SOCIAL_GRAPH_SERVICE_URI:http://localhost:8083}
+    media-service-url: ${MEDIA_SERVICE_URI:http://localhost:8084}
 
 
 logging:

@@ -1,5 +1,6 @@
 package com.socialhub.notification.web;
 
+import com.socialhub.notification.NotificationDestinations;
 import com.socialhub.notification.service.NotificationService;
 import java.security.Principal;
 import java.time.Instant;
@@ -64,18 +65,16 @@ public class NotificationWebSocketController {
             var notification = notificationService.markRead(request.notificationId(), userId);
 
             var response = new MarkReadResponse(request.notificationId(), true, "READ");
-            messagingTemplate.convertAndSendToUser(
-                    userId.toString(),
-                    "/queue/notifications.ack",
+            messagingTemplate.convertAndSend(
+                    NotificationDestinations.userNotificationsAck(userId),
                     response);
 
             log.debug("Marked notification {} as read for user {}", request.notificationId(), userId);
         } catch (Exception ex) {
             log.warn("Failed to mark notification as read: {}", ex.getMessage());
             var response = new MarkReadResponse(request.notificationId(), false, "ERROR: " + ex.getMessage());
-            messagingTemplate.convertAndSendToUser(
-                    userId.toString(),
-                    "/queue/notifications.ack",
+            messagingTemplate.convertAndSend(
+                    NotificationDestinations.userNotificationsAck(userId),
                     response);
         }
     }
@@ -91,9 +90,8 @@ public class NotificationWebSocketController {
             int count = notificationService.markAllRead(userId);
 
             var response = new MarkAllReadResponse(count);
-            messagingTemplate.convertAndSendToUser(
-                    userId.toString(),
-                    "/queue/notifications.ack",
+            messagingTemplate.convertAndSend(
+                    NotificationDestinations.userNotificationsAck(userId),
                     response);
 
             log.debug("Marked {} notifications as read for user {}", count, userId);
