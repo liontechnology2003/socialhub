@@ -4,5 +4,6 @@ package com.socialhub.messaging.domain;
 public enum MessageType {
     TEXT,
     MEDIA,
+    AUDIO,
     SYSTEM
 }

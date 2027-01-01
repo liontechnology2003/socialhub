@@ -56,7 +56,11 @@ public class MessageController {
             @PathVariable UUID conversationId, @RequestBody SendMessageRequest request) {
         Message message;
         if (request != null && request.mediaId() != null) {
-            message = service.sendMediaMessage(CurrentUser.requireId(), conversationId, request.mediaId(), request.caption());
+            if (request.durationSeconds() != null) {
+                message = service.sendAudioMessage(CurrentUser.requireId(), conversationId, request.mediaId(), request.durationSeconds());
+            } else {
+                message = service.sendMediaMessage(CurrentUser.requireId(), conversationId, request.mediaId(), request.caption());
+            }
         } else {
             message = service.sendMessage(conversationId, request == null ? null : request.content());
         }

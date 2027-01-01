@@ -6,4 +6,5 @@ import java.util.UUID;
 public record SendMessageRequest(
         String content,
         UUID mediaId,
-        String caption) {}
+        String caption,
+        Integer durationSeconds) {}

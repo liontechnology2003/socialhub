@@ -9,7 +9,7 @@ UPDATE message SET message_type = 'TEXT' WHERE message_type IS NULL;
 
 -- Add check constraint for message_type
 ALTER TABLE message
-    ADD CONSTRAINT ck_message_type CHECK (message_type IN ('TEXT', 'MEDIA', 'SYSTEM'));
+    ADD CONSTRAINT ck_message_type CHECK (message_type IN ('TEXT', 'MEDIA', 'AUDIO', 'SYSTEM'));
 
 -- Index for media lookups
 CREATE INDEX idx_message_media_id ON message (media_id) WHERE media_id IS NOT NULL;

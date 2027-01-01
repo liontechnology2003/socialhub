@@ -309,6 +309,7 @@ export interface MessageItem {
   content: string | null;
   messageType: string;
   mediaId: string | null;
+  durationSeconds?: number | null;
   createdAt: string;
   editedAt: string | null;
 }
@@ -334,6 +335,7 @@ export interface SendMessageRequest {
   content?: string | null;
   mediaId?: string | null;
   caption?: string | null;
+  durationSeconds?: number | null;
 }
 
 export interface ApiErrorBody {
@@ -412,6 +414,7 @@ export interface WebSocketMessage {
   content: string | null;
   type: string;
   mediaId?: string | null;
+  durationSeconds?: number | null;
   createdAt: string;
   status: 'SENT' | 'DELIVERED' | 'READ' | 'ERROR';
 }
@@ -435,6 +438,7 @@ export interface SendMessageWsRequest {
   tempId: string;
   mediaId?: string | null;
   caption?: string | null;
+  durationSeconds?: number | null;
 }
 
 export interface MarkReadWsRequest {

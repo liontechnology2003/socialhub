@@ -215,7 +215,12 @@
                   }
                   <div class="ig-msg-stack">
                     <div class="ig-msg-bubble">
-                      @if (msg.messageType === 'MEDIA' && msg.mediaId) {
+                      @if (msg.messageType === 'AUDIO' && msg.mediaId) {
+                        <div class="ig-msg-audio">
+                          <audio [src]="getMediaUrlById(msg.mediaId!)" controls></audio>
+                          <span class="ig-audio-duration">{{ formatRecordingTime(msg.durationSeconds ?? 0) }}</span>
+                        </div>
+                      } @else if (msg.messageType === 'MEDIA' && msg.mediaId) {
                         <div class="ig-msg-media">
                           @if (isImageMessage(msg)) {
                             <img [src]="getMediaUrlById(msg.mediaId!)" alt="Shared image" (click)="openMediaViewer(msg.mediaId!)" />
@@ -267,11 +272,35 @@
                 class="ig-compose-btn"
                 (click)="triggerFileInput()"
                 aria-label="Attach photo or video"
-                [disabled]="attaching()"
+                [disabled]="attaching() || recording()"
               >
                 <app-icon name="paperclip" [size]="22" />
               </button>
+              <button
+                type="button"
+                class="ig-compose-btn ig-mic-btn"
+                (mousedown)="startRecording()"
+                (mouseup)="stopRecording()"
+                (mouseleave)="cancelRecording()"
+                (touchstart)="startRecording()"
+                (touchend)="stopRecording()"
+                aria-label="Hold to record voice message"
+                [disabled]="attaching() || recording()"
+                [class.recording]="recording()"
+              >
+                <app-icon name="mic" [size]="22" />
+              </button>
             </div>
+            
+            @if (recording()) {
+              <div class="ig-recording-indicator">
+                <span class="ig-recording-dot" aria-hidden="true"></span>
+                <span>Recording... {{ formatRecordingTime(recordingTime()) }}</span>
+                <button type="button" class="ig-recording-cancel" (click)="cancelRecording()" aria-label="Cancel recording">
+                  <app-icon name="x" [size]="16" />
+                </button>
+              </div>
+            }
             
             @if (attachmentPreview(); as media) {
               <div class="ig-attachment-preview">
@@ -285,6 +314,24 @@
                   class="ig-attachment-remove"
                   (click)="removeAttachment()"
                   aria-label="Remove attachment"
+                >
+                  <app-icon name="x" [size]="16" />
+                </button>
+              </div>
+            }
+            
+            @if (audioPreview(); as audioUrl) {
+              <div class="ig-audio-preview">
+                <audio [src]="audioUrl" controls></audio>
+                <div class="ig-audio-info">
+                  <span>Voice message</span>
+                  <span>{{ formatRecordingTime(recordingTime()) }}</span>
+                </div>
+                <button
+                  type="button"
+                  class="ig-attachment-remove"
+                  (click)="removeAudioPreview()"
+                  aria-label="Remove voice message"
                 >
                   <app-icon name="x" [size]="16" />
                 </button>
@@ -307,7 +354,7 @@
               ></textarea>
             </div>
             
-            <button type="submit" class="ig-send-btn" [disabled]="!composer.value.trim() && !attachmentPreview()" aria-label="Send message">
+            <button type="submit" class="ig-send-btn" [disabled]="!composer.value.trim() && !attachmentPreview() && !audioPreview()" aria-label="Send message">
               <app-icon name="send" [size]="20" />
             </button>
           </form>

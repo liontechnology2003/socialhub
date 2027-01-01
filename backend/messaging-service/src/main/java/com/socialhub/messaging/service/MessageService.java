@@ -184,6 +184,63 @@ public class MessageService {
         return message;
     }
 
+    @Transactional
+    public Message sendAudioMessage(UUID senderId, UUID conversationId, UUID mediaId, Integer durationSeconds) {
+        Instant now = Instant.now();
+
+        Conversation conversation = requireConversation(conversationId);
+        ConversationParticipant participant = participantRepository
+                .findByConversationAndUser(conversationId, senderId)
+                .orElseThrow(MessagingErrors::conversationNotFound);
+        List<ConversationParticipant> participants = participantRepository.findByConversationId(conversationId);
+        enforceNotBlocked(senderId, participants);
+
+        // Validate media ownership and readiness (must be audio)
+        if (!mediaClient.validateMedia(mediaId, senderId)) {
+            throw MessagingErrors.validation("Invalid audio.", "mediaId: audio not found, not ready, or not owned by sender");
+        }
+
+        Message message = new Message(
+                UUID.randomUUID(),
+                conversationId,
+                senderId,
+                null, // No text content for audio messages
+                MessageType.AUDIO,
+                now,
+                null);
+        message.setMediaId(mediaId);
+        message = messageRepository.save(message);
+
+        // Mark the conversation as read up to the sender's own message.
+        participant.advanceRead(now, message.getId());
+        participantRepository.save(participant);
+
+        // Update conversation's updatedAt for inbox ordering.
+        conversation.touch();
+        conversationRepository.save(conversation);
+
+        // Record MessageSent for each other participant
+        for (ConversationParticipant recipient : participants) {
+            if (recipient.getUserId().equals(senderId)) {
+                continue;
+            }
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("messageId", message.getId());
+            payload.put("conversationId", conversationId);
+            payload.put("senderId", senderId);
+            payload.put("recipientId", recipient.getUserId());
+            payload.put("createdAt", message.getCreatedAt());
+            payload.put("mediaId", mediaId);
+            payload.put("durationSeconds", durationSeconds);
+            outboxService.enqueue("MessageSent", message.getId(), payload);
+        }
+
+        // Deliver once per participant via their user queue
+        broadcastMessage(message, senderId, participants);
+
+        return message;
+    }
+
     private String normalizeContent(String content) {
         if (content == null || content.isBlank()) {
             throw MessagingErrors.validation("Invalid message.", "content: must not be blank");

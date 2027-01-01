@@ -23,10 +23,17 @@ import {
 import { Icon } from '../../shared/icon';
 import { getAvatarTone, getInitials, formatRelativeTime } from '../../shared/avatar-utils';
 
+function formatRecordingTime(seconds: number): string {
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
+
 interface ChatMessage extends MessageItem {
   pending?: boolean;
   failed?: boolean;
   mediaId: string | null;
+  durationSeconds?: number | null;
 }
 
 interface ComposeUser {
@@ -54,6 +61,7 @@ export class MessagesPage {
   protected readonly initials = getInitials;
   protected readonly avatarTone = getAvatarTone;
   protected readonly formatRelativeTime = formatRelativeTime;
+  protected readonly formatRecordingTime = formatRecordingTime;
 
   // Template refs
   private readonly messagesScroller = viewChild<ElementRef<HTMLDivElement>>('messagesScroller');
@@ -135,6 +143,14 @@ export class MessagesPage {
   protected readonly attachmentPreview = signal<MediaAsset | null>(null);
   protected readonly attachmentError = signal<string | null>(null);
   private pendingMedia: MediaAsset | null = null;
+
+  // Audio recording state
+  protected readonly recording = signal(false);
+  protected readonly recordingTime = signal(0);
+  protected readonly audioPreview = signal<string | null>(null);
+  private mediaRecorder: MediaRecorder | null = null;
+  private audioChunks: Blob[] = [];
+  private recordingTimer: ReturnType<typeof setInterval> | null = null;
 
   // Computed views
   protected readonly selectedConversation = computed(() => {
@@ -799,15 +815,22 @@ export class MessagesPage {
 
   protected onSubmitMessage(composer: HTMLTextAreaElement): void {
     const content = composer.value.trim();
-    if (!content && !this.pendingMedia) return;
+    if (!content && !this.pendingMedia && !this.audioPreview()) return;
     composer.value = '';
     this.autoGrow(composer);
     this.stopTyping();
     
-    if (this.pendingMedia) {
+    if (this.pendingMedia && this.audioPreview()) {
+      // Audio message
+      this.sendAudioMessage(this.pendingMedia.id, this.recordingTime());
+      this.clearAttachment();
+      this.removeAudioPreview();
+    } else if (this.pendingMedia) {
+      // Regular media (image/video)
       this.sendMediaMessage(this.pendingMedia.id, content || null);
       this.clearAttachment();
     } else {
+      // Text message
       this.sendMessage(content);
     }
   }
@@ -869,6 +892,99 @@ export class MessagesPage {
     this.attachmentError.set(null);
   }
 
+  // Audio recording methods
+  protected startRecording(): void {
+    if (this.recording()) return;
+    
+    navigator.mediaDevices.getUserMedia({ audio: true })
+      .then(stream => {
+        this.mediaRecorder = new MediaRecorder(stream);
+        this.audioChunks = [];
+        
+        this.mediaRecorder.ondataavailable = (event) => {
+          if (event.data.size > 0) {
+            this.audioChunks.push(event.data);
+          }
+        };
+        
+        this.mediaRecorder.onstop = () => {
+          const audioBlob = new Blob(this.audioChunks, { type: 'audio/webm' });
+          const audioUrl = URL.createObjectURL(audioBlob);
+          this.audioPreview.set(audioUrl);
+          this.uploadAudio(audioBlob);
+        };
+        
+        this.mediaRecorder.start();
+        this.recording.set(true);
+        this.recordingTime.set(0);
+        this.recordingTimer = setInterval(() => {
+          this.recordingTime.update(t => t + 1);
+        }, 1000);
+      })
+      .catch(err => {
+        this.attachmentError.set('Could not access microphone. Please check permissions.');
+        console.error('Recording failed:', err);
+      });
+  }
+
+  protected stopRecording(): void {
+    if (!this.recording() || !this.mediaRecorder) return;
+    
+    this.mediaRecorder.stop();
+    this.mediaRecorder.stream.getTracks().forEach(track => track.stop());
+    this.recording.set(false);
+    
+    if (this.recordingTimer) {
+      clearInterval(this.recordingTimer);
+      this.recordingTimer = null;
+    }
+  }
+
+  protected cancelRecording(): void {
+    if (this.mediaRecorder && this.recording()) {
+      this.mediaRecorder.stop();
+      this.mediaRecorder.stream.getTracks().forEach(track => track.stop());
+    }
+    this.recording.set(false);
+    this.audioChunks = [];
+    this.audioPreview.set(null);
+    this.recordingTime.set(0);
+    
+    if (this.recordingTimer) {
+      clearInterval(this.recordingTimer);
+      this.recordingTimer = null;
+    }
+  }
+
+  protected removeAudioPreview(): void {
+    if (this.audioPreview()) {
+      URL.revokeObjectURL(this.audioPreview()!);
+    }
+    this.audioPreview.set(null);
+    this.recordingTime.set(0);
+  }
+
+  private uploadAudio(audioBlob: Blob): void {
+    this.attaching.set(true);
+    this.attachmentError.set(null);
+    
+    const file = new File([audioBlob], `voice-${Date.now()}.webm`, { type: 'audio/webm' });
+    
+    this.mediaService.uploadImage(file).subscribe({
+      next: (media) => {
+        this.pendingMedia = media;
+        this.attachmentPreview.set(media);
+        this.attaching.set(false);
+        this.audioPreview.set(null);
+      },
+      error: (err) => {
+        this.attachmentError.set('Failed to upload audio. Please try again.');
+        this.attaching.set(false);
+        console.error('Audio upload failed:', err);
+      },
+    });
+  }
+
   /** Builds a media URL for preview. Uses the media service's public URL pattern. */
   protected getMediaUrl(media: MediaAsset): string {
     // Media service serves files at /api/v1/media/{mediaId}
@@ -922,6 +1038,39 @@ export class MessagesPage {
       tempId,
       mediaId: mediaId,
       caption: caption || null,
+    };
+    
+    this.messaging.sendMessageWs(request);
+  }
+
+  private sendAudioMessage(mediaId: string, durationSeconds: number): void {
+    const convId = this.selectedConversationId();
+    const user = this.auth.currentUser();
+    if (!convId || !user) return;
+    
+    const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const optimistic: ChatMessage = {
+      id: tempId,
+      conversationId: convId,
+      senderId: user.id,
+      content: null,
+      messageType: 'AUDIO',
+      mediaId: mediaId,
+      durationSeconds: durationSeconds,
+      createdAt: new Date().toISOString(),
+      editedAt: null,
+      pending: true,
+    };
+    this.messages.update((list) => [...list, optimistic]);
+    this.stickToBottom = true;
+
+    const request: SendMessageWsRequest = {
+      conversationId: convId,
+      content: null,
+      tempId,
+      mediaId: mediaId,
+      caption: null,
+      durationSeconds: durationSeconds,
     };
     
     this.messaging.sendMessageWs(request);

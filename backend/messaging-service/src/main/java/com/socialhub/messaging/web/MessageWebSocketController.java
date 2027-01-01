@@ -71,6 +71,7 @@ public class MessageWebSocketController {
         }
 
         boolean isMediaMessage = request.mediaId() != null;
+        boolean isAudioMessage = isMediaMessage && request.durationSeconds() != null;
         boolean isTextMessage = request.content() != null && !request.content().isBlank();
 
         if (!isMediaMessage && !isTextMessage) {
@@ -85,7 +86,10 @@ public class MessageWebSocketController {
         CurrentBearerToken.set(authorization(principal));
         try {
             Message message;
-            if (isMediaMessage) {
+            if (isAudioMessage) {
+                message = messageService.sendAudioMessage(
+                        senderId, request.conversationId(), request.mediaId(), request.durationSeconds());
+            } else if (isMediaMessage) {
                 message = messageService.sendMediaMessage(
                         senderId, request.conversationId(), request.mediaId(), request.caption());
             } else {
@@ -100,8 +104,9 @@ public class MessageWebSocketController {
                         new MessageAck(request.tempId(), message.getId(), "SENT"));
             }
 
-            log.debug("Message sent via WebSocket: conversationId={}, messageId={}, media={}",
-                    request.conversationId(), message.getId(), isMediaMessage);
+            String type = isAudioMessage ? "AUDIO" : (isMediaMessage ? "MEDIA" : "TEXT");
+            log.debug("Message sent via WebSocket: conversationId={}, messageId={}, type={}",
+                    request.conversationId(), message.getId(), type);
         } catch (Exception ex) {
             log.warn("Failed to send message via WebSocket: {}", ex.getMessage());
             if (request.tempId() != null) {
@@ -212,7 +217,8 @@ public class MessageWebSocketController {
             String content,
             String tempId,
             UUID mediaId,
-            String caption) {}
+            String caption,
+            Integer durationSeconds) {}
 
     public record JoinConversationRequest(UUID conversationId) {}
 
