@@ -71,7 +71,9 @@ public class ProfileService {
                     null,
                     null,
                     AccountVisibility.PRIVATE,
-                    true);
+                    true,
+                    null,
+                    null);
         }
         return new PublicProfileResponse(
                 userId,
@@ -80,7 +82,9 @@ public class ProfileService {
                 profile.getAvatarMediaId(),
                 profile.getCoverMediaId(),
                 privacy.getAccountVisibility(),
-                false);
+                false,
+                null,
+                null);
     }
 
     /** Returns the target user's messaging permission, or 404 when no profile exists. */
@@ -94,6 +98,71 @@ public class ProfileService {
                 .findById(userId)
                 .orElseGet(() -> privacyRepository.save(new PrivacySettings(userId, Instant.now())));
         return privacy.getMessagePermission();
+    }
+
+    /** Updates the user's online presence. Called by messaging-service on STOMP connect/disconnect. */
+    @Transactional
+    public void updatePresence(UUID userId, boolean online) {
+        UserProfile profile = profileRepository.findById(userId).orElse(null);
+        if (profile == null) {
+            return; // Fail silently for internal calls
+        }
+        Instant now = Instant.now();
+        profile.updatePresence(online, now);
+        profileRepository.save(profile);
+    }
+
+    /** Marks users as offline if they have been online for longer than the stale threshold. */
+    @Transactional
+    public void markStaleUsersOffline(Instant staleThreshold) {
+        profileRepository.findByOnlineTrueAndUpdatedAtBefore(staleThreshold)
+                .forEach(profile -> {
+                    profile.updatePresence(false, Instant.now());
+                    profileRepository.save(profile);
+                });
+    }
+
+    @Transactional
+    public PublicProfileResponse getPublicProfileWithPresence(UUID userId, UUID viewerId) {
+        boolean self = userId.equals(viewerId);
+        UserProfile profile = profileRepository
+                .findById(userId)
+                .orElseThrow(() -> new ApiException(
+                        HttpStatus.NOT_FOUND, "PROFILE_NOT_FOUND", "The requested profile does not exist."));
+        PrivacySettings privacy = privacyRepository
+                .findById(userId)
+                .orElseGet(() -> privacyRepository.save(new PrivacySettings(userId, Instant.now())));
+
+        if (!self && privacy.getAccountVisibility() == AccountVisibility.PRIVATE) {
+            return new PublicProfileResponse(
+                    userId,
+                    profile.getDisplayName(),
+                    null,
+                    null,
+                    null,
+                    AccountVisibility.PRIVATE,
+                    true,
+                    null,
+                    null);
+        }
+
+        Boolean online = null;
+        Instant lastSeenAt = null;
+        if (self || privacy.isShowActivity()) {
+            online = profile.isOnline();
+            lastSeenAt = profile.getLastSeenAt();
+        }
+
+        return new PublicProfileResponse(
+                userId,
+                profile.getDisplayName(),
+                profile.getBio(),
+                profile.getAvatarMediaId(),
+                profile.getCoverMediaId(),
+                privacy.getAccountVisibility(),
+                false,
+                online,
+                lastSeenAt);
     }
 
     @Transactional

@@ -87,6 +87,16 @@
                 <span class="ig-inbox-content">
                   <span class="ig-inbox-top">
                     <strong class="ig-inbox-name">{{ conversationName(conv) }}</strong>
+                    @if (conv.type === 'DIRECT') {
+                      <span class="ig-inbox-presence">
+                        @if (getPeerOnline(conv)) {
+                          <span class="ig-online-dot" aria-label="Online now"></span>
+                          <span class="ig-inbox-presence-text">Online now</span>
+                        } @else if (getPeerLastSeen(conv); as lastSeen) {
+                          <span class="ig-inbox-presence-text">Last seen {{ formatRelativeTime(lastSeen) }}</span>
+                        }
+                      </span>
+                    }
                     <time class="ig-inbox-time" [attr.datetime]="conv.updatedAt">{{ formatRelativeTime(conv.updatedAt) }}</time>
                   </span>
                   <span class="ig-inbox-bottom">
@@ -133,8 +143,13 @@
               </span>
             </a>
             <div class="ig-thread-title">
-              <a class="ig-thread-name" [routerLink]="['/users', otherParticipantId(conv)]">{{ conversationName(conv) }}</a>
-              <span class="ig-thread-sub">{{ peerTyping() ? 'typing…' : 'Direct message' }}</span>
+              <div class="ig-thread-name-row">
+                <a class="ig-thread-name" [routerLink]="['/users', otherParticipantId(conv)]">{{ conversationName(conv) }}</a>
+                @if (peerOnline() === true) {
+                  <span class="ig-online-dot" aria-label="Online now"></span>
+                }
+              </div>
+              <span class="ig-thread-sub">{{ peerTyping() ? 'typing…' : peerPresence() }}</span>
             </div>
             <a class="ig-thread-profile" [routerLink]="['/users', otherParticipantId(conv)]" aria-label="View profile">
               <app-icon name="user" [size]="18" />

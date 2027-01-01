@@ -1,6 +1,7 @@
 package com.socialhub.profile.web.dto;
 
 import com.socialhub.profile.domain.AccountVisibility;
+import java.time.Instant;
 import java.util.UUID;
 
 public record PublicProfileResponse(
@@ -10,4 +11,6 @@ public record PublicProfileResponse(
         UUID avatarMediaId,
         UUID coverMediaId,
         AccountVisibility accountVisibility,
-        boolean restricted) {}
+        boolean restricted,
+        Boolean online,
+        Instant lastSeenAt) {}

@@ -33,6 +33,12 @@ public class UserProfile {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    @Column(name = "online", nullable = false)
+    private boolean online;
+
+    @Column(name = "last_seen_at")
+    private Instant lastSeenAt;
+
     protected UserProfile() {}
 
     public UserProfile(UUID userId, String displayName, Instant createdAt) {
@@ -40,6 +46,8 @@ public class UserProfile {
         this.displayName = displayName;
         this.createdAt = createdAt;
         this.updatedAt = createdAt;
+        this.online = false;
+        this.lastSeenAt = null;
     }
 
     public UUID getUserId() {
@@ -70,6 +78,22 @@ public class UserProfile {
         return updatedAt;
     }
 
+    public boolean isOnline() {
+        return online;
+    }
+
+    public void setOnline(boolean online) {
+        this.online = online;
+    }
+
+    public Instant getLastSeenAt() {
+        return lastSeenAt;
+    }
+
+    public void setLastSeenAt(Instant lastSeenAt) {
+        this.lastSeenAt = lastSeenAt;
+    }
+
     public void update(
             String displayName,
             String bio,
@@ -87,6 +111,14 @@ public class UserProfile {
         }
         if (coverMediaId != null) {
             this.coverMediaId = coverMediaId;
+        }
+        this.updatedAt = now;
+    }
+
+    public void updatePresence(boolean online, Instant now) {
+        this.online = online;
+        if (!online) {
+            this.lastSeenAt = now;
         }
         this.updatedAt = now;
     }

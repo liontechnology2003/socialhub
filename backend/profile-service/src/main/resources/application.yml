@@ -56,6 +56,10 @@ socialhub:
       - /api/v1/users/**
   outbox:
     enabled: true
+  presence:
+    stale-threshold-seconds: ${PRESENCE_STALE_THRESHOLD_SECONDS:90}
+    cleanup-interval-seconds: ${PRESENCE_CLEANUP_INTERVAL_SECONDS:60}
+    stale-cleanup-enabled: ${PRESENCE_STALE_CLEANUP_ENABLED:true}
 
 logging:
   structured:

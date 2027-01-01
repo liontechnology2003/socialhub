@@ -96,6 +96,12 @@ export class MessagesPage {
     return null;
   });
   protected readonly announcement = signal('');
+  
+  // Presence state
+  protected readonly peerOnline = signal<boolean | null>(null);
+  protected readonly peerLastSeenAt = signal<string | null>(null);
+  private presencePollHandle: ReturnType<typeof setInterval> | null = null;
+  
   private pollHandle: ReturnType<typeof setInterval> | null = null;
   private pollConversationId: string | null = null;
   private stickToBottom = true;
@@ -147,6 +153,32 @@ export class MessagesPage {
     }
     const match = this.usernameMatch();
     return match ? [match] : [];
+  });
+
+  /** Formats the peer's presence for the thread header. */
+  protected readonly peerPresence = computed(() => {
+    const conv = this.selectedConversation();
+    if (!conv || conv.type !== 'DIRECT') return '';
+    const otherId = this.otherParticipantId(conv);
+    if (!otherId) return '';
+    const profile = this.profiles()[otherId];
+    if (!profile) return '';
+    
+    // If showActivity is disabled, both online and lastSeenAt are null
+    if (profile.online === null && profile.lastSeenAt === null) {
+      return 'Direct message';
+    }
+    
+    if (profile.online === true) {
+      return 'Online now';
+    }
+    
+    if (profile.lastSeenAt) {
+      return `Last seen ${formatRelativeTime(profile.lastSeenAt)}`;
+    }
+    
+    // Offline but no lastSeenAt (never been online or very old)
+    return 'Direct message';
   });
 
   constructor() {
@@ -261,6 +293,7 @@ export class MessagesPage {
 
   ngOnDestroy(): void {
     this.stopThreadPolling();
+    this.stopPresencePolling();
     this.stopTyping();
     this.clearTypingTimers();
     this.inbox.setActiveConversation(null);
@@ -304,6 +337,28 @@ export class MessagesPage {
     return conv.participantIds.find((pid) => pid !== myId) ?? '';
   }
 
+  /** Returns the peer's online status for inbox display. */
+  protected getPeerOnline(conv: ConversationSummary): boolean {
+    if (conv.type !== 'DIRECT') return false;
+    const otherId = this.otherParticipantId(conv);
+    if (!otherId) return false;
+    const profile = this.profiles()[otherId];
+    return profile?.online === true;
+  }
+
+  /** Returns the peer's last seen time for inbox display. */
+  protected getPeerLastSeen(conv: ConversationSummary): string | null {
+    if (conv.type !== 'DIRECT') return null;
+    const otherId = this.otherParticipantId(conv);
+    if (!otherId) return null;
+    const profile = this.profiles()[otherId];
+    // Only show last seen if not online and lastSeenAt exists
+    // If both online and lastSeenAt are null, showActivity is disabled
+    if (profile?.online === true) return null;
+    if (profile?.online === null && profile?.lastSeenAt === null) return null;
+    return profile?.lastSeenAt ?? null;
+  }
+
   // --- Routing / conversation lifecycle --------------------------------------
 
   protected openConversation(conversationId: string): void {
@@ -314,6 +369,7 @@ export class MessagesPage {
   private activateConversation(conversationId: string): void {
     this.stopTyping();
     this.stopThreadPolling();
+    this.stopPresencePolling();
     this.inbox.setActiveConversation(conversationId);
     this.selectedConversationId.set(conversationId);
     this.messages.set([]);
@@ -322,16 +378,21 @@ export class MessagesPage {
     this.messagesHasMore.set(false);
     this.peerTyping.set(false);
     this.peerReadAt.set(null);
+    this.peerOnline.set(null);
+    this.peerLastSeenAt.set(null);
     this.clearTypingTimers();
     this.stickToBottom = true;
     this.suppressAutoScroll = false;
     this.announcement.set('');
     this.loadMessages(conversationId, true);
+    this.refreshPeerPresence(conversationId);
+    this.startPresencePolling(conversationId);
   }
 
   private deactivateConversation(): void {
     this.stopTyping();
     this.stopThreadPolling();
+    this.stopPresencePolling();
     this.inbox.setActiveConversation(null);
     this.selectedConversationId.set(null);
     this.messages.set([]);
@@ -340,7 +401,38 @@ export class MessagesPage {
     this.messagesHasMore.set(false);
     this.peerTyping.set(false);
     this.peerReadAt.set(null);
+    this.peerOnline.set(null);
+    this.peerLastSeenAt.set(null);
     this.clearTypingTimers();
+  }
+
+  private refreshPeerPresence(conversationId: string): void {
+    const conv = this.conversations().find(c => c.id === conversationId);
+    if (!conv) return;
+    const otherId = this.otherParticipantId(conv);
+    if (!otherId) return;
+    this.profileService.getPublicProfile(otherId).subscribe({
+      next: (profile) => {
+        this.profiles.update((map) => ({ ...map, [otherId]: profile }));
+        this.peerOnline.set(profile.online ?? null);
+        this.peerLastSeenAt.set(profile.lastSeenAt ?? null);
+      },
+      error: () => {}
+    });
+  }
+
+  private startPresencePolling(conversationId: string): void {
+    if (this.presencePollHandle) return;
+    this.presencePollHandle = setInterval(() => {
+      this.refreshPeerPresence(conversationId);
+    }, 30000); // Poll every 30 seconds
+  }
+
+  private stopPresencePolling(): void {
+    if (this.presencePollHandle) {
+      clearInterval(this.presencePollHandle);
+      this.presencePollHandle = null;
+    }
   }
 
   protected closeThread(): void {

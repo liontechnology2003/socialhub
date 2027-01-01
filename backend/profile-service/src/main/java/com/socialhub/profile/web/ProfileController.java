@@ -1,5 +1,6 @@
 package com.socialhub.profile.web;
 
+import com.socialhub.platform.common.security.CurrentUser;
 import com.socialhub.profile.service.ProfileService;
 import com.socialhub.profile.web.dto.MyProfileResponse;
 import com.socialhub.profile.web.dto.PrivacySettingsResponse;
@@ -7,6 +8,7 @@ import com.socialhub.profile.web.dto.PublicProfileResponse;
 import com.socialhub.profile.web.dto.UpdatePrivacyRequest;
 import com.socialhub.profile.web.dto.UpdateProfileRequest;
 import jakarta.validation.Valid;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -27,7 +29,8 @@ public class ProfileController {
 
     @GetMapping("/users/{userId}")
     public PublicProfileResponse getPublicProfile(@PathVariable UUID userId) {
-        return profileService.getPublicProfile(userId);
+        UUID viewerId = CurrentUser.id().orElse(null);
+        return profileService.getPublicProfileWithPresence(userId, viewerId);
     }
 
     @GetMapping("/me/profile")

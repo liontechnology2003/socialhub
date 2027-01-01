@@ -37,6 +37,8 @@ export interface PublicProfile {
   coverMediaId: string | null;
   accountVisibility: AccountVisibility;
   restricted: boolean;
+  online?: boolean | null;
+  lastSeenAt?: string | null;
 }
 
 export interface MyProfile {
