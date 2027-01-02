@@ -2,7 +2,9 @@ package com.socialhub.content.service;
 
 import com.socialhub.content.client.MediaServiceClient;
 import com.socialhub.content.client.MediaServiceClient.MediaInfo;
+import com.socialhub.content.client.ProfileServiceClient.UserProfileInfo;
 import com.socialhub.content.config.ContentProperties;
+import com.socialhub.content.config.DatabasePlatform;
 import com.socialhub.content.domain.Audience;
 import com.socialhub.content.domain.Comment;
 import com.socialhub.content.domain.CommentStatus;
@@ -14,6 +16,7 @@ import com.socialhub.content.domain.ReactionType;
 import com.socialhub.content.repository.CommentRepository;
 import com.socialhub.content.repository.PostMediaRepository;
 import com.socialhub.content.repository.PostRepository;
+import com.socialhub.content.repository.PostRepository.PostSearchHit;
 import com.socialhub.content.repository.PostShareRepository;
 import com.socialhub.content.repository.ReactionRepository;
 import com.socialhub.content.service.PostAccessService.AccessiblePost;
@@ -33,13 +36,12 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -56,8 +58,12 @@ public class PostService {
     private final PostAccessService postAccessService;
     private final PostVisibilityService visibilityService;
     private final MediaServiceClient mediaServiceClient;
+    /** Bounds how many candidate batches a search page scans when many posts are hidden from the viewer. */
+    private static final int MAX_SEARCH_BATCHES = 8;
+
     private final OutboxService outboxService;
     private final ContentProperties properties;
+    private final DatabasePlatform databasePlatform;
 
     public PostService(
             PostRepository postRepository,
@@ -69,7 +75,8 @@ public class PostService {
             PostVisibilityService visibilityService,
             MediaServiceClient mediaServiceClient,
             OutboxService outboxService,
-            ContentProperties properties) {
+            ContentProperties properties,
+            DatabasePlatform databasePlatform) {
         this.postRepository = postRepository;
         this.postMediaRepository = postMediaRepository;
         this.commentRepository = commentRepository;
@@ -80,6 +87,7 @@ public class PostService {
         this.mediaServiceClient = mediaServiceClient;
         this.outboxService = outboxService;
         this.properties = properties;
+        this.databasePlatform = databasePlatform;
     }
 
     @Transactional
@@ -153,34 +161,146 @@ public class PostService {
     }
 
     @Transactional(readOnly = true)
-    public Page<PostSearchResponse> searchPosts(String query, String cursor, int limit) {
+    public PageResponse<PostSearchResponse> searchPosts(String query, String cursor, Integer limit) {
+        int pageSize = resolvePageSize(limit);
         if (query == null || query.trim().isEmpty()) {
-            return Page.empty(PageRequest.of(0, limit));
+            return new PageResponse<>(List.of(), null, false);
         }
         String trimmed = query.trim();
         UUID viewerId = CurrentUser.requireId();
-        int pageSize = resolvePageSize(limit);
+        int batchSize = Math.max(pageSize + 1, 25);
+        Map<UUID, ViewerContext> contextCache = new HashMap<>();
+        List<VisiblePost> visible = new ArrayList<>();
 
-        Page<Post> candidates;
-        try {
-            candidates = postRepository.searchPublishedPosts(trimmed, viewerId, PageRequest.of(0, pageSize + 1));
-        } catch (Exception e) {
-            candidates = postRepository.searchPublishedPostsFallback(trimmed, viewerId, PageRequest.of(0, pageSize + 1));
+        if (databasePlatform.isPostgres()) {
+            collectPostgresMatches(trimmed, cursor, pageSize, batchSize, viewerId, contextCache, visible);
+        } else {
+            collectFallbackMatches(trimmed, cursor, pageSize, batchSize, viewerId, contextCache, visible);
         }
 
-        boolean hasMore = candidates.getTotalElements() > pageSize;
-        List<Post> scanned = hasMore ? candidates.getContent().subList(0, pageSize) : candidates.getContent();
-
-        List<PostSearchResponse> items = new ArrayList<>();
-        for (Post post : scanned) {
-            items.add(toSearchResponse(post, viewerId));
+        boolean hasMore = visible.size() > pageSize;
+        int resultCount = Math.min(pageSize, visible.size());
+        List<PostSearchResponse> items = new ArrayList<>(resultCount);
+        for (int i = 0; i < resultCount; i++) {
+            VisiblePost match = visible.get(i);
+            items.add(toSearchResponse(match.post(), match.context()));
         }
-
-        String nextCursor = hasMore ? encodeSearchCursor(scanned.get(scanned.size() - 1)) : null;
-        return new PageImpl<>(items, PageRequest.of(0, pageSize), hasMore ? candidates.getTotalElements() : items.size());
+        String nextCursor = hasMore ? encodeSearchCursor(visible.get(pageSize - 1).position()) : null;
+        return new PageResponse<>(items, nextCursor, hasMore);
     }
 
-    private PostSearchResponse toSearchResponse(Post post, UUID viewerId) {
+    private void collectPostgresMatches(
+            String query,
+            String cursor,
+            int pageSize,
+            int batchSize,
+            UUID viewerId,
+            Map<UUID, ViewerContext> contextCache,
+            List<VisiblePost> visible) {
+        SearchCursor position = decodeSearchCursor(cursor, true);
+        for (int round = 0; round < MAX_SEARCH_BATCHES && visible.size() <= pageSize; round++) {
+            List<PostSearchHit> hits = position == null
+                    ? postRepository.searchFullTextFirst(query, batchSize)
+                    : postRepository.searchFullTextAfter(
+                            query, position.relevance(), position.createdAt(), position.id(), batchSize);
+            if (hits.isEmpty()) {
+                return;
+            }
+            Map<UUID, Post> postsById = loadPostsById(hits.stream().map(PostSearchHit::getId).toList());
+            for (PostSearchHit hit : hits) {
+                Post post = postsById.get(hit.getId());
+                if (post == null) {
+                    continue;
+                }
+                ViewerContext context = resolveContext(viewerId, post.getAuthorId(), contextCache);
+                if (context != null && visibilityService.canView(post, context)) {
+                    visible.add(new VisiblePost(
+                            post,
+                            context,
+                            new SearchCursor(hit.getRelevance(), hit.getCreatedAt(), hit.getId())));
+                    if (visible.size() > pageSize) {
+                        return;
+                    }
+                }
+            }
+            if (hits.size() < batchSize) {
+                return;
+            }
+            PostSearchHit last = hits.get(hits.size() - 1);
+            position = new SearchCursor(last.getRelevance(), last.getCreatedAt(), last.getId());
+        }
+    }
+
+    private void collectFallbackMatches(
+            String query,
+            String cursor,
+            int pageSize,
+            int batchSize,
+            UUID viewerId,
+            Map<UUID, ViewerContext> contextCache,
+            List<VisiblePost> visible) {
+        SearchCursor position = decodeSearchCursor(cursor, false);
+        for (int round = 0; round < MAX_SEARCH_BATCHES && visible.size() <= pageSize; round++) {
+            List<Post> posts = position == null
+                    ? postRepository.searchFallbackFirst(
+                            query, PostStatus.PUBLISHED, PageRequest.of(0, batchSize))
+                    : postRepository.searchFallbackAfter(
+                            query,
+                            PostStatus.PUBLISHED,
+                            position.createdAt(),
+                            position.id(),
+                            PageRequest.of(0, batchSize));
+            if (posts.isEmpty()) {
+                return;
+            }
+            for (Post post : posts) {
+                ViewerContext context = resolveContext(viewerId, post.getAuthorId(), contextCache);
+                if (context != null && visibilityService.canView(post, context)) {
+                    visible.add(new VisiblePost(
+                            post,
+                            context,
+                            new SearchCursor(null, post.getCreatedAt(), post.getId())));
+                    if (visible.size() > pageSize) {
+                        return;
+                    }
+                }
+            }
+            if (posts.size() < batchSize) {
+                return;
+            }
+            Post last = posts.get(posts.size() - 1);
+            position = new SearchCursor(null, last.getCreatedAt(), last.getId());
+        }
+    }
+
+    private Map<UUID, Post> loadPostsById(List<UUID> ids) {
+        Map<UUID, Post> postsById = new HashMap<>();
+        for (Post post : postRepository.findAllById(ids)) {
+            postsById.put(post.getId(), post);
+        }
+        return postsById;
+    }
+
+    private ViewerContext resolveContext(
+            UUID viewerId, UUID authorId, Map<UUID, ViewerContext> contextCache) {
+        if (contextCache.containsKey(authorId)) {
+            return contextCache.get(authorId);
+        }
+        ViewerContext context;
+        try {
+            context = visibilityService.loadContext(viewerId, authorId);
+        } catch (ApiException ex) {
+            if (ex.getStatus() == HttpStatus.NOT_FOUND) {
+                contextCache.put(authorId, null);
+                return null;
+            }
+            throw ex;
+        }
+        contextCache.put(authorId, context);
+        return context;
+    }
+
+    private PostSearchResponse toSearchResponse(Post post, ViewerContext context) {
         String bodyPreview = post.getBody();
         if (bodyPreview != null && bodyPreview.length() > 200) {
             bodyPreview = bodyPreview.substring(0, 200) + "...";
@@ -189,14 +309,13 @@ public class PostService {
         long reactionCount = reactionRepository.countByPostId(post.getId());
         long commentCount = commentRepository.countByPostIdAndStatus(post.getId(), CommentStatus.ACTIVE);
         long shareCount = postShareRepository.countByOriginalPostId(post.getId());
+        UserProfileInfo author = context.author();
 
-        // Load author info - for search results we need minimal author info
-        // In a real app, this would be a batch lookup or cached
         return new PostSearchResponse(
                 post.getId(),
                 post.getAuthorId(),
-                "Author", // Would need profile service lookup
-                null, // avatar
+                author.displayName(),
+                author.avatarMediaId(),
                 bodyPreview,
                 media,
                 post.getAudience(),
@@ -207,9 +326,42 @@ public class PostService {
                 post.getCreatedAt());
     }
 
-    private String encodeSearchCursor(Post post) {
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(
-                (post.getCreatedAt().toEpochMilli() + "|" + post.getId()).getBytes(StandardCharsets.UTF_8));
+    private static String encodeSearchCursor(SearchCursor cursor) {
+        String raw = cursor.relevance() == null
+                ? "like|" + cursor.createdAt() + "|" + cursor.id()
+                : "fts|" + cursor.relevance() + "|" + cursor.createdAt() + "|" + cursor.id();
+        return Base64.getUrlEncoder()
+                .withoutPadding()
+                .encodeToString(raw.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static SearchCursor decodeSearchCursor(String cursor, boolean fullText) {
+        if (cursor == null || cursor.isBlank()) {
+            return null;
+        }
+        try {
+            String decoded = new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8);
+            String[] parts = decoded.split("\\|");
+            if (fullText) {
+                if (parts.length != 4 || !"fts".equals(parts[0])) {
+                    throw new IllegalArgumentException("Invalid full-text cursor");
+                }
+                return new SearchCursor(
+                        Double.parseDouble(parts[1]),
+                        Instant.parse(parts[2]),
+                        UUID.fromString(parts[3]));
+            }
+            if (parts.length != 3 || !"like".equals(parts[0])) {
+                throw new IllegalArgumentException("Invalid fallback cursor");
+            }
+            return new SearchCursor(
+                    null,
+                    Instant.parse(parts[1]),
+                    UUID.fromString(parts[2]));
+        } catch (RuntimeException ex) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST, "INVALID_CURSOR", "The pagination cursor is invalid.");
+        }
     }
 
     @Transactional
@@ -461,4 +613,8 @@ public class PostService {
     }
 
     private record Cursor(Instant createdAt, UUID id) {}
+
+    private record VisiblePost(Post post, ViewerContext context, SearchCursor position) {}
+
+    private record SearchCursor(Double relevance, Instant createdAt, UUID id) {}
 }

@@ -10,6 +10,10 @@
           <app-icon name="home" [size]="24" />
           <span>Home</span>
         </a>
+        <a routerLink="/search" routerLinkActive="active">
+          <app-icon name="search" [size]="24" />
+          <span>Search</span>
+        </a>
         <a routerLink="/connections" routerLinkActive="active">
           <app-icon name="compass" [size]="24" />
           <span>Connections</span>
@@ -78,6 +82,9 @@
     <nav class="ig-bottom-nav" aria-label="Mobile navigation">
       <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" aria-label="Home">
         <app-icon name="home" [size]="24" />
+      </a>
+      <a routerLink="/search" routerLinkActive="active" aria-label="Search">
+        <app-icon name="search" [size]="24" />
       </a>
       <a routerLink="/connections" routerLinkActive="active" aria-label="Connections">
         <app-icon name="compass" [size]="24" />

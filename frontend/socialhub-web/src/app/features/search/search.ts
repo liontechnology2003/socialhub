@@ -1,17 +1,19 @@
-import { Component, inject, signal, computed, effect } from '@angular/core';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { Router, RouterModule } from '@angular/router';
-import { debounceTime, distinctUntilChanged, switchMap, catchError, of, tap, finalize } from 'rxjs';
+import { RouterModule } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { catchError, debounceTime, distinctUntilChanged, finalize, of } from 'rxjs';
 import { ProfileService } from '../../core/profile.service';
 import { PostService } from '../../core/post.service';
-import { AuthService } from '../../core/auth.service';
-import { UserSearchResponse, PostSearchResponse } from '../../core/api.models';
+import { MediaService } from '../../core/media.service';
+import { PostSearchResponse, UserSearchResponse } from '../../core/api.models';
 import { Icon } from '../../shared/icon';
 import { getInitials, getAvatarTone } from '../../shared/avatar-utils';
 
 export type SearchTab = 'people' | 'posts';
+
+const PAGE_SIZE = 20;
 
 @Component({
   selector: 'app-search',
@@ -23,14 +25,15 @@ export type SearchTab = 'people' | 'posts';
 export class SearchPage {
   private readonly profileService = inject(ProfileService);
   private readonly postService = inject(PostService);
-  private readonly auth = inject(AuthService);
-  private readonly router = inject(Router);
+  private readonly mediaService = inject(MediaService);
+  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly initials = getInitials;
   protected readonly avatarTone = getAvatarTone;
 
-  protected readonly searchControl = new FormControl('');
+  protected readonly searchControl = new FormControl('', { nonNullable: true });
   protected readonly activeTab = signal<SearchTab>('people');
+  protected readonly query = signal('');
 
   protected readonly users = signal<UserSearchResponse[]>([]);
   protected readonly posts = signal<PostSearchResponse[]>([]);
@@ -40,124 +43,210 @@ export class SearchPage {
   protected readonly errorPosts = signal<string | null>(null);
   protected readonly usersHasMore = signal(false);
   protected readonly postsHasMore = signal(false);
-  protected readonly usersCursor = signal<string | null>(null);
-  protected readonly postsCursor = signal<string | null>(null);
+  protected readonly mediaUrls = signal<Record<string, string>>({});
 
-  protected readonly usersPage = signal(0);
-  protected readonly postsPage = signal(0);
+  private usersPage = 0;
+  private postsCursor: string | null = null;
+  private usersQuery: string | null = null;
+  private postsQuery: string | null = null;
+  private usersRequestToken = 0;
+  private postsRequestToken = 0;
+  private readonly requestedMedia = new Set<string>();
 
   constructor() {
     this.searchControl.valueChanges
-      .pipe(
-        debounceTime(300),
-        distinctUntilChanged(),
-        tap(() => {
-          this.users.set([]);
-          this.posts.set([]);
-          this.usersPage.set(0);
-          this.postsPage.set(0);
-          this.usersCursor.set(null);
-          this.postsCursor.set(null);
-        }),
-        switchMap((query) => this.performSearch(query ?? '')),
-        takeUntilDestroyed(),
-      )
-      .subscribe();
+      .pipe(debounceTime(300), distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
+      .subscribe((value) => this.applyQuery(value));
   }
 
-  private performSearch(query: string) {
-    if (!query.trim()) {
-      this.users.set([]);
-      this.posts.set([]);
-      return of(null);
+  private applyQuery(raw: string): void {
+    const trimmed = (raw ?? '').trim();
+    this.query.set(trimmed);
+    this.resetResults();
+    if (!trimmed) {
+      return;
     }
+    this.loadActiveTab();
+  }
 
-    const trimmed = query.trim();
+  private resetResults(): void {
+    this.usersRequestToken++;
+    this.postsRequestToken++;
+    this.users.set([]);
+    this.posts.set([]);
+    this.loadingUsers.set(false);
+    this.loadingPosts.set(false);
+    this.errorUsers.set(null);
+    this.errorPosts.set(null);
+    this.usersHasMore.set(false);
+    this.postsHasMore.set(false);
+    this.usersPage = 0;
+    this.postsCursor = null;
+    this.usersQuery = null;
+    this.postsQuery = null;
+  }
 
+  private loadActiveTab(): void {
+    const query = this.query();
+    if (!query) {
+      return;
+    }
     if (this.activeTab() === 'people') {
-      this.loadingUsers.set(true);
-      this.errorUsers.set(null);
-      return this.profileService.searchUsers(trimmed, 0, 20).pipe(
-        tap((res) => {
-          this.users.set(res.content);
-          this.usersHasMore.set(!res.last);
-          this.usersCursor.set(res.last ? null : 'next');
-        }),
-        catchError((err) => {
-          this.errorUsers.set('Failed to search users');
-          return of(null);
-        }),
-        finalize(() => this.loadingUsers.set(false)),
-      );
-    } else {
-      this.loadingPosts.set(true);
-      this.errorPosts.set(null);
-      return this.postService.searchPosts(trimmed, null, 20).pipe(
-        tap((res) => {
-          this.posts.set(res.content);
-          this.postsHasMore.set(!res.last);
-          this.postsCursor.set(res.last ? null : 'next');
-        }),
-        catchError((err) => {
-          this.errorPosts.set('Failed to search posts');
-          return of(null);
-        }),
-        finalize(() => this.loadingPosts.set(false)),
-      );
+      if (this.usersQuery !== query) {
+        this.loadUsers(0, false);
+      }
+    } else if (this.postsQuery !== query) {
+      this.loadPosts(null, false);
     }
   }
 
   protected setTab(tab: SearchTab): void {
-    if (this.activeTab() === tab) return;
+    if (this.activeTab() === tab) {
+      return;
+    }
     this.activeTab.set(tab);
-    this.searchControl.setValue(this.searchControl.value); // Trigger search for new tab
+    this.loadActiveTab();
+  }
+
+  protected clearSearch(): void {
+    this.searchControl.setValue('', { emitEvent: false });
+    this.applyQuery('');
+  }
+
+  protected retryActiveTab(): void {
+    const query = this.query();
+    if (!query) {
+      return;
+    }
+    if (this.activeTab() === 'people') {
+      this.usersQuery = null;
+      this.loadUsers(0, false);
+    } else {
+      this.postsQuery = null;
+      this.loadPosts(null, false);
+    }
+  }
+
+  private loadUsers(page: number, append: boolean): void {
+    const query = this.query();
+    if (!query) {
+      return;
+    }
+    const token = ++this.usersRequestToken;
+    this.loadingUsers.set(true);
+    this.errorUsers.set(null);
+    this.profileService
+      .searchUsers(query, page, PAGE_SIZE)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        catchError(() => {
+          if (token === this.usersRequestToken) {
+            this.errorUsers.set(append ? 'Failed to load more users' : 'Failed to search users');
+          }
+          return of(null);
+        }),
+        finalize(() => {
+          if (token === this.usersRequestToken) {
+            this.loadingUsers.set(false);
+          }
+        }),
+      )
+      .subscribe((res) => {
+        if (!res || token !== this.usersRequestToken || query !== this.query()) {
+          return;
+        }
+        this.users.update((current) => (append ? [...current, ...res.content] : res.content));
+        this.usersHasMore.set(!res.last);
+        this.usersPage = page;
+        this.usersQuery = query;
+        this.resolveAvatars(res.content.map((user) => user.avatarMediaId));
+      });
+  }
+
+  private loadPosts(cursor: string | null, append: boolean): void {
+    const query = this.query();
+    if (!query) {
+      return;
+    }
+    const token = ++this.postsRequestToken;
+    this.loadingPosts.set(true);
+    this.errorPosts.set(null);
+    this.postService
+      .searchPosts(query, cursor, PAGE_SIZE)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        catchError(() => {
+          if (token === this.postsRequestToken) {
+            this.errorPosts.set(append ? 'Failed to load more posts' : 'Failed to search posts');
+          }
+          return of(null);
+        }),
+        finalize(() => {
+          if (token === this.postsRequestToken) {
+            this.loadingPosts.set(false);
+          }
+        }),
+      )
+      .subscribe((res) => {
+        if (!res || token !== this.postsRequestToken || query !== this.query()) {
+          return;
+        }
+        this.posts.update((current) => (append ? [...current, ...res.items] : res.items));
+        this.postsHasMore.set(res.hasMore);
+        this.postsCursor = res.nextCursor;
+        this.postsQuery = query;
+        this.resolveAvatars(res.items.map((post) => post.authorAvatarMediaId));
+      });
   }
 
   protected loadMoreUsers(): void {
-    const query = this.searchControl.value?.trim();
-    if (!query || this.loadingUsers() || !this.usersHasMore()) return;
-
-    this.loadingUsers.set(true);
-    const nextPage = this.usersPage() + 1;
-    this.profileService.searchUsers(query, nextPage, 20).pipe(
-      tap((res) => {
-        this.users.update((current) => [...current, ...res.content]);
-        this.usersHasMore.set(!res.last);
-        this.usersPage.set(nextPage);
-      }),
-      catchError(() => {
-        this.errorUsers.set('Failed to load more users');
-        return of(null);
-      }),
-      finalize(() => this.loadingUsers.set(false)),
-    ).subscribe();
+    if (!this.query() || this.loadingUsers() || !this.usersHasMore()) {
+      return;
+    }
+    this.loadUsers(this.usersPage + 1, true);
   }
 
   protected loadMorePosts(): void {
-    const query = this.searchControl.value?.trim();
-    if (!query || this.loadingPosts() || !this.postsHasMore()) return;
+    if (!this.query() || this.loadingPosts() || !this.postsHasMore() || !this.postsCursor) {
+      return;
+    }
+    this.loadPosts(this.postsCursor, true);
+  }
 
-    this.loadingPosts.set(true);
-    this.postService.searchPosts(query, this.postsCursor(), 20).pipe(
-      tap((res) => {
-        this.posts.update((current) => [...current, ...res.content]);
-        this.postsHasMore.set(!res.last);
-        this.postsCursor.set(res.last ? null : 'next');
-      }),
-      catchError(() => {
-        this.errorPosts.set('Failed to load more posts');
-        return of(null);
-      }),
-      finalize(() => this.loadingPosts.set(false)),
-    ).subscribe();
+  private resolveAvatars(mediaIds: Array<string | null | undefined>): void {
+    const missing = Array.from(
+      new Set(
+        mediaIds.filter(
+          (id): id is string => !!id && !this.requestedMedia.has(id) && !this.mediaUrls()[id],
+        ),
+      ),
+    );
+    for (const mediaId of missing) {
+      this.requestedMedia.add(mediaId);
+      this.mediaService
+        .getMedia(mediaId)
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: (asset) => {
+            if (asset.url) {
+              this.mediaUrls.update((urls) => ({ ...urls, [mediaId]: asset.url! }));
+            }
+          },
+          error: () => {
+            this.requestedMedia.delete(mediaId);
+          },
+        });
+    }
+  }
+
+  protected avatarUrl(mediaId: string | null | undefined): string | null {
+    return mediaId ? (this.mediaUrls()[mediaId] ?? null) : null;
   }
 
   protected formatPreview(body: string | null): string {
-    if (!body) return '';
+    if (!body) {
+      return '';
+    }
     return body.length > 150 ? body.substring(0, 150) + '...' : body;
-  }
-
-  protected getAudienceClass(audience: string): string {
-    return `ig-badge ig-badge--${audience.toLowerCase()}`;
   }
 }

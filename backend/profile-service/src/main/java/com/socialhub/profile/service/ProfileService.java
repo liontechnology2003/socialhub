@@ -3,6 +3,7 @@ package com.socialhub.profile.service;
 import com.socialhub.platform.common.outbox.OutboxService;
 import com.socialhub.platform.common.security.CurrentUser;
 import com.socialhub.platform.common.web.ApiException;
+import com.socialhub.profile.config.DatabasePlatform;
 import com.socialhub.profile.domain.AccountVisibility;
 import com.socialhub.profile.domain.PrivacySettings;
 import com.socialhub.profile.domain.UserProfile;
@@ -16,10 +17,14 @@ import com.socialhub.profile.web.dto.UpdateProfileRequest;
 import com.socialhub.profile.web.dto.UserSearchResponse;
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -31,14 +36,17 @@ public class ProfileService {
     private final UserProfileRepository profileRepository;
     private final PrivacySettingsRepository privacyRepository;
     private final OutboxService outboxService;
+    private final DatabasePlatform databasePlatform;
 
     public ProfileService(
             UserProfileRepository profileRepository,
             PrivacySettingsRepository privacyRepository,
-            OutboxService outboxService) {
+            OutboxService outboxService,
+            DatabasePlatform databasePlatform) {
         this.profileRepository = profileRepository;
         this.privacyRepository = privacyRepository;
         this.outboxService = outboxService;
+        this.databasePlatform = databasePlatform;
     }
 
     /** Idempotently creates the default profile and privacy settings for a registered user. */
@@ -234,24 +242,38 @@ public class ProfileService {
     private Stored loadOrCreate(UUID userId, String username) {
         Optional<UserProfile> existingProfile = profileRepository.findById(userId);
         if (existingProfile.isPresent()) {
+            UserProfile profile = existingProfile.get();
+            syncUsername(profile, username);
             PrivacySettings privacy = privacyRepository
                     .findById(userId)
                     .orElseGet(() -> privacyRepository.saveAndFlush(
                             new PrivacySettings(userId, Instant.now())));
-            return new Stored(existingProfile.get(), privacy);
+            return new Stored(profile, privacy);
         }
         Instant now = Instant.now();
-        String displayName = username == null || username.isBlank() ? "User" : username.trim();
-        if (displayName.length() > 100) {
-            displayName = displayName.substring(0, 100);
-        }
-        UserProfile profile = profileRepository.saveAndFlush(new UserProfile(userId, displayName, now));
-        if (username != null && !username.isBlank()) {
-            profile.updateUsername(username.trim(), now);
-            profileRepository.saveAndFlush(profile);
-        }
+        String normalizedUsername = normalizeUsername(username);
+        String displayName = normalizedUsername == null ? "User" : normalizedUsername;
+        UserProfile profile = profileRepository.saveAndFlush(
+                new UserProfile(userId, displayName, normalizedUsername, now));
         PrivacySettings privacy = privacyRepository.saveAndFlush(new PrivacySettings(userId, now));
         return new Stored(profile, privacy);
+    }
+
+    private void syncUsername(UserProfile profile, String username) {
+        String normalizedUsername = normalizeUsername(username);
+        if (normalizedUsername == null || normalizedUsername.equals(profile.getUsername())) {
+            return;
+        }
+        profile.updateUsername(normalizedUsername, Instant.now());
+        profileRepository.save(profile);
+    }
+
+    private static String normalizeUsername(String username) {
+        if (username == null || username.isBlank()) {
+            return null;
+        }
+        String trimmed = username.trim();
+        return trimmed.length() > 100 ? trimmed.substring(0, 100) : trimmed;
     }
 
     private static MyProfileResponse toMyProfile(Stored stored, String username) {
@@ -281,7 +303,8 @@ public class ProfileService {
 
     /**
      * Searches users by display name or username.
-     * Returns lightweight summaries for search results.
+     * Returns lightweight summaries for search results, respecting account visibility and
+     * activity-presence privacy settings.
      */
     @Transactional(readOnly = true)
     public Page<UserSearchResponse> searchUsers(String query, Pageable pageable) {
@@ -289,28 +312,46 @@ public class ProfileService {
             return Page.empty(pageable);
         }
         String trimmed = query.trim();
-        // Try pg_trgm search first, fallback to ILIKE
-        Page<UserProfile> profiles;
-        try {
-            profiles = profileRepository.searchByDisplayNameOrUsername(trimmed, pageable);
-        } catch (Exception e) {
-            profiles = profileRepository.searchByDisplayNameOrUsernameFallback(trimmed, pageable);
+        Page<UserProfile> profiles = databasePlatform.isPostgres()
+                ? profileRepository.searchByDisplayNameOrUsername(
+                        trimmed, toLikePattern(trimmed), pageable)
+                : profileRepository.searchByDisplayNameOrUsernameFallback(trimmed, pageable);
+        if (profiles.isEmpty()) {
+            return new PageImpl<>(List.of(), pageable, profiles.getTotalElements());
         }
-        return profiles.map(this::toUserSearchResponse);
+        List<UUID> userIds = profiles.getContent().stream().map(UserProfile::getUserId).toList();
+        Map<UUID, PrivacySettings> privacyByUser = privacyRepository.findAllById(userIds).stream()
+                .collect(Collectors.toMap(PrivacySettings::getUserId, Function.identity()));
+        UUID viewerId = CurrentUser.id().orElse(null);
+        List<UserSearchResponse> items = profiles.getContent().stream()
+                .map(profile -> toUserSearchResponse(
+                        profile, privacyByUser.get(profile.getUserId()), viewerId))
+                .toList();
+        return new PageImpl<>(items, pageable, profiles.getTotalElements());
     }
 
-    private UserSearchResponse toUserSearchResponse(UserProfile profile) {
-        // For search results, we don't check privacy settings - we just return basic info
-        // The client will handle visibility when viewing the full profile
+    private UserSearchResponse toUserSearchResponse(
+            UserProfile profile, PrivacySettings privacy, UUID viewerId) {
+        boolean self = profile.getUserId().equals(viewerId);
+        AccountVisibility visibility =
+                privacy == null ? AccountVisibility.PUBLIC : privacy.getAccountVisibility();
+        boolean restricted = !self && visibility == AccountVisibility.PRIVATE;
+        // Match public profile behavior: private accounts hide presence, and showActivity hides it otherwise.
+        boolean showActivity = self || (!restricted && (privacy == null || privacy.isShowActivity()));
         return new UserSearchResponse(
                 profile.getUserId(),
                 profile.getDisplayName(),
                 profile.getUsername(),
-                profile.getAvatarMediaId(),
-                null, // account visibility not loaded for search
-                false,
-                profile.isOnline(),
-                profile.getLastSeenAt());
+                restricted ? null : profile.getAvatarMediaId(),
+                visibility,
+                restricted,
+                showActivity ? profile.isOnline() : null,
+                showActivity ? profile.getLastSeenAt() : null);
+    }
+
+    private static String toLikePattern(String query) {
+        String escaped = query.replace("!", "!!").replace("%", "!%").replace("_", "!_");
+        return "%" + escaped + "%";
     }
 
     private record Stored(UserProfile profile, PrivacySettings privacy) {}

@@ -500,23 +500,11 @@ export interface UserSearchResponse {
 
 export interface UserSearchPageResponse {
   content: UserSearchResponse[];
-  empty: boolean;
-  first: boolean;
-  last: boolean;
-  number: number;
-  numberOfElements: number;
-  pageable: {
-    offset: number;
-    pageNumber: number;
-    pageSize: number;
-    paged: boolean;
-    sort: { empty: boolean; sorted: boolean; unsorted: boolean };
-    unpaged: boolean;
-  };
+  page: number;
   size: number;
-  sort: { empty: boolean; sorted: boolean; unsorted: boolean };
   totalElements: number;
   totalPages: number;
+  last: boolean;
 }
 
 export interface PostSearchResponse {
@@ -532,25 +520,4 @@ export interface PostSearchResponse {
   commentCount: number;
   shareCount: number;
   createdAt: string;
-}
-
-export interface PostSearchPageResponse {
-  content: PostSearchResponse[];
-  empty: boolean;
-  first: boolean;
-  last: boolean;
-  number: number;
-  numberOfElements: number;
-  pageable: {
-    offset: number;
-    pageNumber: number;
-    pageSize: number;
-    paged: boolean;
-    sort: { empty: boolean; sorted: boolean; unsorted: boolean };
-    unpaged: boolean;
-  };
-  size: number;
-  sort: { empty: boolean; sorted: boolean; unsorted: boolean };
-  totalElements: number;
-  totalPages: number;
 }

@@ -195,8 +195,29 @@
   background: var(--color-primary);
 }
 
+.ig-user-avatar img,
+.ig-author-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+
 .ig-user-info {
+  flex: 1;
   min-width: 0;
+}
+
+.ig-user-private {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--color-text-tertiary-alpha);
+  color: var(--color-text-tertiary);
 }
 
 .ig-user-name {
@@ -378,4 +399,13 @@
     opacity: 0.6;
     cursor: not-allowed;
   }
+}
+
+.ig-search-tab:focus-visible,
+.ig-post-card:focus-visible,
+.ig-user-link:focus-visible,
+.ig-load-more:focus-visible,
+.ig-search-clear:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }

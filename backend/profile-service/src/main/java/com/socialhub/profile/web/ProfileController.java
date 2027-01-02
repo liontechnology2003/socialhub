@@ -7,14 +7,12 @@ import com.socialhub.profile.web.dto.PrivacySettingsResponse;
 import com.socialhub.profile.web.dto.PublicProfileResponse;
 import com.socialhub.profile.web.dto.UpdatePrivacyRequest;
 import com.socialhub.profile.web.dto.UpdateProfileRequest;
-import com.socialhub.profile.web.dto.UserSearchResponse;
+import com.socialhub.profile.web.dto.UserSearchPageResponse;
 import jakarta.validation.Valid;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -40,12 +38,14 @@ public class ProfileController {
     }
 
     @GetMapping("/users/search")
-    public Page<UserSearchResponse> searchUsers(
+    public UserSearchPageResponse searchUsers(
             @RequestParam String q,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        Pageable pageable = PageRequest.of(page, size, Sort.by("displayName").ascending());
-        return profileService.searchUsers(q, pageable);
+        int safePage = Math.max(page, 0);
+        int safeSize = Math.min(Math.max(size, 1), 50);
+        Pageable pageable = PageRequest.of(safePage, safeSize);
+        return UserSearchPageResponse.from(profileService.searchUsers(q, pageable));
     }
 
     @GetMapping("/me/profile")

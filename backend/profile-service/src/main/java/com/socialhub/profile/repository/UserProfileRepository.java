@@ -8,6 +8,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface UserProfileRepository extends JpaRepository<UserProfile, UUID> {
 
@@ -15,21 +16,36 @@ public interface UserProfileRepository extends JpaRepository<UserProfile, UUID> 
     List<UserProfile> findByOnlineTrueAndUpdatedAtBefore(Instant threshold);
 
     /**
-     * Searches users by display name or username using PostgreSQL trigram similarity.
-     * Requires pg_trgm extension and GIN indexes on display_name and username.
-     * Uses native query for PostgreSQL-specific similarity operator and function.
+     * Searches users by display name or username using pg_trgm:
+     * ILIKE uses the trigram GIN indexes for substring matches, the {@code %} operator adds
+     * fuzzy matches, and similarity ranks the results.
      */
     @Query(value = """
             SELECT * FROM user_profile
-            WHERE display_name % :query
+            WHERE display_name ILIKE :pattern ESCAPE '!'
+               OR username ILIKE :pattern ESCAPE '!'
+               OR display_name % :query
                OR username % :query
-            ORDER BY GREATEST(similarity(display_name, :query), similarity(username, :query)) DESC
+            ORDER BY GREATEST(similarity(display_name, :query), similarity(COALESCE(username, ''), :query)) DESC,
+                     display_name ASC,
+                     user_id ASC
+            """, countQuery = """
+            SELECT count(*) FROM user_profile
+            WHERE display_name ILIKE :pattern ESCAPE '!'
+               OR username ILIKE :pattern ESCAPE '!'
+               OR display_name % :query
+               OR username % :query
             """, nativeQuery = true)
-    Page<UserProfile> searchByDisplayNameOrUsername(String query, Pageable pageable);
+    Page<UserProfile> searchByDisplayNameOrUsername(
+            @Param("query") String query, @Param("pattern") String pattern, Pageable pageable);
 
-    /**
-     * Fallback search using ILIKE when pg_trgm is not available (e.g., H2 in tests).
-     */
-    @Query("select p from UserProfile p where p.displayName ILIKE %:query% or p.username ILIKE %:query% order by p.displayName asc")
-    Page<UserProfile> searchByDisplayNameOrUsernameFallback(String query, Pageable pageable);
+    /** Portable fallback used on H2 in tests; PostgreSQL uses the trigram query above. */
+    @Query("""
+            select p from UserProfile p
+            where locate(lower(:query), lower(p.displayName)) > 0
+               or locate(lower(:query), lower(coalesce(p.username, ''))) > 0
+            order by p.displayName asc, p.userId asc
+            """)
+    Page<UserProfile> searchByDisplayNameOrUsernameFallback(
+            @Param("query") String query, Pageable pageable);
 }

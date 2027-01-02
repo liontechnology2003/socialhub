@@ -45,9 +45,13 @@ public class UserProfile {
     protected UserProfile() {}
 
     public UserProfile(UUID userId, String displayName, Instant createdAt) {
+        this(userId, displayName, displayName, createdAt);
+    }
+
+    public UserProfile(UUID userId, String displayName, String username, Instant createdAt) {
         this.userId = userId;
         this.displayName = displayName;
-        this.username = displayName; // Default username to displayName
+        this.username = username;
         this.createdAt = createdAt;
         this.updatedAt = createdAt;
         this.online = false;

@@ -39,7 +39,8 @@ public class HttpProfileServiceClient implements ProfileServiceClient {
             if (profile == null || profile.userId() == null || profile.accountVisibility() == null) {
                 throw unavailable();
             }
-            return new UserProfileInfo(profile.userId(), profile.displayName(), profile.accountVisibility());
+            return new UserProfileInfo(
+                    profile.userId(), profile.displayName(), profile.accountVisibility(), profile.avatarMediaId());
         } catch (RestClientResponseException ex) {
             if (ex.getStatusCode().value() == 404) {
                 throw new ApiException(
@@ -59,5 +60,9 @@ public class HttpProfileServiceClient implements ProfileServiceClient {
     }
 
     private record UserProfileView(
-            UUID userId, String displayName, String accountVisibility, boolean restricted) {}
+            UUID userId,
+            String displayName,
+            String accountVisibility,
+            boolean restricted,
+            UUID avatarMediaId) {}
 }

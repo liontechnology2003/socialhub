@@ -14,7 +14,7 @@
         <button
           type="button"
           class="ig-search-clear"
-          (click)="searchControl.setValue('')"
+          (click)="clearSearch()"
           aria-label="Clear search"
         >
           <app-icon name="x" [size]="16" />
@@ -25,29 +25,41 @@
 
   <nav class="ig-search-tabs" role="tablist" aria-label="Search categories">
     <button
+      type="button"
       role="tab"
+      id="search-tab-people"
       class="ig-search-tab"
       [class.active]="activeTab() === 'people'"
+      [attr.aria-selected]="activeTab() === 'people'"
+      aria-controls="search-panel-people"
       (click)="setTab('people')"
-      aria-selected="activeTab() === 'people'"
     >
-      <app-icon name="search" [size]="18" class="ig-tab-icon" />
+      <app-icon name="users" [size]="18" class="ig-tab-icon" />
       <span>People</span>
     </button>
     <button
+      type="button"
       role="tab"
+      id="search-tab-posts"
       class="ig-search-tab"
       [class.active]="activeTab() === 'posts'"
+      [attr.aria-selected]="activeTab() === 'posts'"
+      aria-controls="search-panel-posts"
       (click)="setTab('posts')"
-      aria-selected="activeTab() === 'posts'"
     >
-      <app-icon name="search" [size]="18" class="ig-tab-icon" />
+      <app-icon name="image" [size]="18" class="ig-tab-icon" />
       <span>Posts</span>
     </button>
   </nav>
 
   @if (activeTab() === 'people') {
-    <section class="ig-search-results" aria-label="People results">
+    <section
+      id="search-panel-people"
+      role="tabpanel"
+      aria-labelledby="search-tab-people"
+      class="ig-search-results"
+      aria-label="People results"
+    >
       @if (loadingUsers() && users().length === 0) {
         <div class="ig-search-loading">
           <div class="ig-spinner"></div>
@@ -57,28 +69,43 @@
         <div class="ig-search-error">
           <app-icon name="alert-circle" [size]="24" />
           <p>{{ errorUsers() }}</p>
+          <button type="button" class="ig-load-more" (click)="retryActiveTab()">Retry</button>
         </div>
-      } @else if (users().length === 0 && searchControl.value?.trim()) {
+      } @else if (!query()) {
+        <div class="ig-search-empty">
+          <app-icon name="search" [size]="48" />
+          <p>Search for people by name or username.</p>
+        </div>
+      } @else if (users().length === 0) {
         <div class="ig-search-empty">
           <app-icon name="users" [size]="48" />
-          <p>No users found for "{{ searchControl.value }}"</p>
+          <p>No users found for "{{ query() }}"</p>
         </div>
       } @else {
         <ul class="ig-user-list">
           @for (user of users(); track user.userId) {
             <li class="ig-user-item">
               <a [routerLink]="['/users', user.userId]" class="ig-user-link">
-                <div class="ig-user-avatar" [style.background-color]="avatarTone(user.userId)">
-                  @if (user.avatarMediaId) {
-                    <!-- Avatar image would go here -->
+                <div
+                  class="ig-user-avatar"
+                  [style.background]="avatarTone(user.userId).bg"
+                  [style.color]="avatarTone(user.userId).fg"
+                >
+                  @if (avatarUrl(user.avatarMediaId); as url) {
+                    <img [src]="url" [alt]="user.displayName + ' avatar'" />
                   } @else {
                     <span>{{ initials(user.displayName) }}</span>
                   }
                 </div>
                 <div class="ig-user-info">
                   <div class="ig-user-name">{{ user.displayName }}</div>
-                  <div class="ig-user-handle">@{{ user.username || 'user' }}</div>
+                  @if (user.username) {
+                    <div class="ig-user-handle">&#64;{{ user.username }}</div>
+                  }
                 </div>
+                @if (user.restricted) {
+                  <span class="ig-user-private">Private</span>
+                }
               </a>
             </li>
           }
@@ -86,6 +113,7 @@
 
         @if (usersHasMore()) {
           <button
+            type="button"
             class="ig-load-more"
             (click)="loadMoreUsers()"
             [disabled]="loadingUsers()"
@@ -103,7 +131,13 @@
   }
 
   @if (activeTab() === 'posts') {
-    <section class="ig-search-results" aria-label="Posts results">
+    <section
+      id="search-panel-posts"
+      role="tabpanel"
+      aria-labelledby="search-tab-posts"
+      class="ig-search-results"
+      aria-label="Posts results"
+    >
       @if (loadingPosts() && posts().length === 0) {
         <div class="ig-search-loading">
           <div class="ig-spinner"></div>
@@ -113,21 +147,27 @@
         <div class="ig-search-error">
           <app-icon name="alert-circle" [size]="24" />
           <p>{{ errorPosts() }}</p>
+          <button type="button" class="ig-load-more" (click)="retryActiveTab()">Retry</button>
         </div>
-      } @else if (posts().length === 0 && searchControl.value?.trim()) {
+      } @else if (!query()) {
+        <div class="ig-search-empty">
+          <app-icon name="search" [size]="48" />
+          <p>Search for posts by text.</p>
+        </div>
+      } @else if (posts().length === 0) {
         <div class="ig-search-empty">
           <app-icon name="image" [size]="48" />
-          <p>No posts found for "{{ searchControl.value }}"</p>
+          <p>No posts found for "{{ query() }}"</p>
         </div>
       } @else {
         <div class="ig-post-grid">
           @for (post of posts(); track post.id) {
-            <article class="ig-post-card" [routerLink]="['/posts', post.id]">
-              @if (post.media && post.media.length > 0) {
+            <a class="ig-post-card" [routerLink]="['/posts', post.id]">
+              @if (post.media && post.media.length > 0 && post.media[0].url) {
                 <div class="ig-post-image-wrapper">
                   <img
-                    [src]="post.media[0].url"
-                    [alt]="'Post image'"
+                    [src]="post.media[0].url!"
+                    [alt]="'Post by ' + post.authorDisplayName"
                     class="ig-post-image"
                     loading="lazy"
                   />
@@ -142,9 +182,13 @@
               }
               <div class="ig-post-meta">
                 <div class="ig-post-author">
-                  <div class="ig-author-avatar" [style.background-color]="avatarTone(post.authorId)">
-                    @if (post.authorAvatarMediaId) {
-                      <!-- Avatar image -->
+                  <div
+                    class="ig-author-avatar"
+                    [style.background]="avatarTone(post.authorId).bg"
+                    [style.color]="avatarTone(post.authorId).fg"
+                  >
+                    @if (avatarUrl(post.authorAvatarMediaId); as url) {
+                      <img [src]="url" [alt]="post.authorDisplayName + ' avatar'" />
                     } @else {
                       <span>{{ initials(post.authorDisplayName) }}</span>
                     }
@@ -166,12 +210,13 @@
                   </span>
                 </div>
               </div>
-            </article>
+            </a>
           }
         </div>
 
         @if (postsHasMore()) {
           <button
+            type="button"
             class="ig-load-more"
             (click)="loadMorePosts()"
             [disabled]="loadingPosts()"

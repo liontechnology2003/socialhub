@@ -462,6 +462,121 @@ class ContentApiTests {
                 .andExpect(jsonPath("$.code").value("SOCIAL_GRAPH_SERVICE_UNAVAILABLE"));
     }
 
+    @Test
+    void searchPostsFiltersByVisibilityUsesAuthorInfoAndPaginatesByCursor() throws Exception {
+        UUID viewer = UUID.randomUUID();
+        UUID publicAuthor = UUID.randomUUID();
+        UUID friendAuthor = UUID.randomUUID();
+        UUID nonFriendAuthor = UUID.randomUUID();
+        UUID blockedAuthor = UUID.randomUUID();
+        UUID privateAuthor = UUID.randomUUID();
+        UUID followingAuthor = UUID.randomUUID();
+        UUID avatar = UUID.randomUUID();
+
+        profiles.put(viewer, new UserProfileInfo(viewer, "Viewer", "PUBLIC"));
+        profiles.put(publicAuthor, new UserProfileInfo(publicAuthor, "Alice Public", "PUBLIC", avatar));
+        profiles.put(friendAuthor, new UserProfileInfo(friendAuthor, "Bob Friend", "PUBLIC"));
+        profiles.put(nonFriendAuthor, new UserProfileInfo(nonFriendAuthor, "Eve Stranger", "PUBLIC"));
+        profiles.put(blockedAuthor, new UserProfileInfo(blockedAuthor, "Carl Blocked", "PUBLIC"));
+        profiles.put(privateAuthor, new UserProfileInfo(privateAuthor, "Dana Private", "PRIVATE"));
+        profiles.put(followingAuthor, new UserProfileInfo(followingAuthor, "Fay Following", "PUBLIC"));
+
+        relationships.put(friendAuthor, new RelationshipContext(true, false, false, false));
+        relationships.put(blockedAuthor, new RelationshipContext(true, true, false, true));
+        relationships.put(followingAuthor, new RelationshipContext(false, true, false, false));
+
+        UUID ownOnlyMe = createSearchPost(viewer, "needle own only me", "ONLY_ME");
+        UUID publicPost = createSearchPost(publicAuthor, "needle public post", "PUBLIC");
+        UUID friendsPost = createSearchPost(friendAuthor, "needle friends post", "FRIENDS");
+        createSearchPost(nonFriendAuthor, "needle non friend post", "FRIENDS");
+        createSearchPost(blockedAuthor, "needle blocked post", "PUBLIC");
+        createSearchPost(privateAuthor, "needle private account post", "PUBLIC");
+        UUID followersPost = createSearchPost(followingAuthor, "needle followers post", "FOLLOWERS");
+
+        MvcResult result = mockMvc.perform(get("/api/v1/posts/search")
+                        .param("q", "needle")
+                        .param("limit", "20")
+                        .with(jwtUser(viewer)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.hasMore").value(false))
+                .andExpect(jsonPath("$.nextCursor").doesNotExist())
+                .andReturn();
+        JsonNode body = json(result);
+        assertThat(body.get("items").size()).isEqualTo(4);
+        java.util.List<String> resultIds = new java.util.ArrayList<>();
+        for (JsonNode item : body.get("items")) {
+            resultIds.add(item.get("id").asString());
+        }
+        assertThat(resultIds)
+                .containsExactlyInAnyOrder(
+                        ownOnlyMe.toString(),
+                        publicPost.toString(),
+                        friendsPost.toString(),
+                        followersPost.toString());
+        JsonNode publicItem = null;
+        for (JsonNode item : body.get("items")) {
+            if (publicPost.toString().equals(item.get("id").asString())) {
+                publicItem = item;
+            }
+        }
+        assertThat(publicItem).isNotNull();
+        assertThat(publicItem.get("authorDisplayName").asString()).isEqualTo("Alice Public");
+        assertThat(publicItem.get("authorAvatarMediaId").asString()).isEqualTo(avatar.toString());
+
+        // Pagination: three matching posts, page size 1, cursor must not repeat or skip results.
+        UUID pageAuthor = UUID.randomUUID();
+        profiles.put(pageAuthor, new UserProfileInfo(pageAuthor, "Page Author", "PUBLIC"));
+        UUID p1 = createSearchPost(pageAuthor, "paginationword first", "PUBLIC");
+        UUID p2 = createSearchPost(pageAuthor, "paginationword second", "PUBLIC");
+        UUID p3 = createSearchPost(pageAuthor, "paginationword third", "PUBLIC");
+
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        String cursor = null;
+        for (int i = 0; i < 3; i++) {
+            MvcResult pageResult = mockMvc.perform(get("/api/v1/posts/search")
+                            .param("q", "paginationword")
+                            .param("limit", "1")
+                            .param("cursor", cursor == null ? "" : cursor)
+                            .with(jwtUser(viewer)))
+                    .andExpect(status().isOk())
+                    .andReturn();
+            JsonNode page = json(pageResult);
+            assertThat(page.get("items").size()).isEqualTo(1);
+            seen.add(page.get("items").get(0).get("id").asString());
+            boolean expectedMore = i < 2;
+            assertThat(page.get("hasMore").asBoolean()).isEqualTo(expectedMore);
+            cursor = page.get("nextCursor").isNull() ? null : page.get("nextCursor").asString();
+            if (!expectedMore) {
+                assertThat(page.get("nextCursor").isNull()).isTrue();
+            }
+        }
+        assertThat(seen).containsExactlyInAnyOrder(p1.toString(), p2.toString(), p3.toString());
+
+        // Blank query and invalid cursor are handled cleanly.
+        mockMvc.perform(get("/api/v1/posts/search").param("q", "  ").with(jwtUser(viewer)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(0))
+                .andExpect(jsonPath("$.hasMore").value(false));
+        mockMvc.perform(get("/api/v1/posts/search")
+                        .param("q", "needle")
+                        .param("cursor", "not-a-cursor")
+                        .with(jwtUser(viewer)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_CURSOR"));
+    }
+
+    private UUID createSearchPost(UUID author, String body, String audience) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/posts")
+                        .with(jwtUser(author))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"body":"%s","audience":"%s"}
+                                """.formatted(body, audience)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return UUID.fromString(json(result).get("id").asString());
+    }
+
     private UUID createPost(UUID author, String audience) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/v1/posts")
                         .with(jwtUser(author))

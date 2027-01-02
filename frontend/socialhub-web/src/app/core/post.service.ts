@@ -6,7 +6,7 @@ import {
   CreatePostRequest,
   PageResponse,
   PostItem,
-  PostSearchPageResponse,
+  PostSearchResponse,
   ReactionResponse,
   ReactionType,
   ReportResourceType,
@@ -90,11 +90,15 @@ export class PostService {
   }
 
   /** Search posts by content (full-text search). */
-  searchPosts(query: string, cursor: string | null, limit = 20): Observable<PostSearchPageResponse> {
+  searchPosts(
+    query: string,
+    cursor: string | null,
+    limit = 20,
+  ): Observable<PageResponse<PostSearchResponse>> {
     let params = new HttpParams().set('q', query).set('limit', String(limit));
     if (cursor) {
       params = params.set('cursor', cursor);
     }
-    return this.http.get<PostSearchPageResponse>('/api/v1/posts/search', { params });
+    return this.http.get<PageResponse<PostSearchResponse>>('/api/v1/posts/search', { params });
   }
 }

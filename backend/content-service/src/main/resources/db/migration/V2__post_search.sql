@@ -1,13 +1,11 @@
--- Add full-text search vector column to post table
--- Use TEXT for H2 compatibility, tsvector for PostgreSQL
+-- Add full-text search vector column to post table (PostgreSQL)
 ALTER TABLE post
-    ADD COLUMN search_vector TEXT;
+    ADD COLUMN search_vector tsvector;
 
--- Create GIN index for fast full-text search (PostgreSQL only)
--- This will be skipped in H2
-CREATE INDEX IF NOT EXISTS idx_post_search_vector ON post USING gin (to_tsvector('english', search_vector));
+-- GIN index directly on the tsvector column for fast full-text search
+CREATE INDEX idx_post_search_vector ON post USING gin (search_vector);
 
--- Function to update search_vector from body (PostgreSQL only)
+-- Function to keep search_vector in sync with body
 CREATE OR REPLACE FUNCTION update_post_search_vector()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -16,13 +14,12 @@ BEGIN
 END;
 $$;
 
--- Trigger to automatically update search_vector on insert/update (PostgreSQL only)
 DROP TRIGGER IF EXISTS trigger_update_post_search_vector ON post;
 CREATE TRIGGER trigger_update_post_search_vector
     BEFORE INSERT OR UPDATE ON post
     FOR EACH ROW EXECUTE FUNCTION update_post_search_vector();
 
--- Backfill existing posts (PostgreSQL only)
+-- Backfill existing posts
 UPDATE post SET search_vector = to_tsvector('english', COALESCE(body, ''));
 
 -- Index for audience filtering in search queries

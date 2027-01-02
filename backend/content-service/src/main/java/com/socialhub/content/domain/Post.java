@@ -42,9 +42,6 @@ public class Post {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    @Column(name = "search_vector", columnDefinition = "TEXT")
-    private String searchVector;
-
     protected Post() {}
 
     public Post(
@@ -112,13 +109,5 @@ public class Post {
 
     public Instant getUpdatedAt() {
         return updatedAt;
-    }
-
-    public String getSearchVector() {
-        return searchVector;
-    }
-
-    public void setSearchVector(String searchVector) {
-        this.searchVector = searchVector;
     }
 }

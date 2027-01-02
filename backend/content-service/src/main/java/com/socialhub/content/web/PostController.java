@@ -17,7 +17,6 @@ import com.socialhub.content.web.dto.ShareResponse;
 import com.socialhub.content.web.dto.UpdatePostRequest;
 import jakarta.validation.Valid;
 import java.util.UUID;
-import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -70,7 +69,7 @@ public class PostController {
     }
 
     @GetMapping("/search")
-    public Page<PostSearchResponse> searchPosts(
+    public PageResponse<PostSearchResponse> searchPosts(
             @RequestParam String q,
             @RequestParam(required = false) String cursor,
             @RequestParam(defaultValue = "20") int limit) {

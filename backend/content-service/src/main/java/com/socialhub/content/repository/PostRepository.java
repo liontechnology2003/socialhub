@@ -5,10 +5,10 @@ import com.socialhub.content.domain.PostStatus;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface PostRepository extends JpaRepository<Post, UUID> {
 
@@ -34,34 +34,78 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
             Pageable pageable);
 
     /**
-     * Full-text search on posts using PostgreSQL tsvector.
-     * Filters by visibility: only PUBLIC posts or posts the user can see.
-     * Returns results ordered by relevance (ts_rank) then recency.
-     * Uses native query for PostgreSQL-specific tsvector operations.
+     * PostgreSQL full-text search first page. Visibility (blocks, private accounts, audience)
+     * is applied by the service after loading the candidate rows.
      */
     @Query(value = """
-            SELECT * FROM post
-            WHERE search_vector @@ plainto_tsquery('english', :query)
-              AND status = 'PUBLISHED'
-              AND (audience = 'PUBLIC'
-                   OR author_id = :userId
-                   OR author_id IN (SELECT friend_id FROM friendship WHERE user_id = :userId)
-                   OR author_id IN (SELECT follower_id FROM follow WHERE followee_id = :userId AND status = 'ACTIVE'))
-            ORDER BY ts_rank(to_tsvector('english', search_vector), plainto_tsquery('english', :query)) DESC, created_at DESC
+            SELECT p.id AS id,
+                   p.created_at AS createdAt,
+                   CAST(ts_rank(p.search_vector, plainto_tsquery('english', :query)) AS double precision) AS relevance
+            FROM post p
+            WHERE p.status = 'PUBLISHED'
+              AND p.search_vector @@ plainto_tsquery('english', :query)
+            ORDER BY relevance DESC, p.created_at DESC, p.id DESC
+            LIMIT :limit
             """, nativeQuery = true)
-    Page<Post> searchPublishedPosts(String query, UUID userId, Pageable pageable);
+    List<PostSearchHit> searchFullTextFirst(@Param("query") String query, @Param("limit") int limit);
 
-    /**
-     * Fallback search using ILIKE when full-text search is not available (e.g., H2 in tests).
-     * Simplified for H2: just searches public posts by body text.
-     * Visibility filtering is handled by the PostgreSQL full-text search in production.
-     */
+    /** PostgreSQL full-text search following the last returned hit using a keyset cursor. */
+    @Query(value = """
+            SELECT p.id AS id,
+                   p.created_at AS createdAt,
+                   CAST(ts_rank(p.search_vector, plainto_tsquery('english', :query)) AS double precision) AS relevance
+            FROM post p
+            WHERE p.status = 'PUBLISHED'
+              AND p.search_vector @@ plainto_tsquery('english', :query)
+              AND (CAST(ts_rank(p.search_vector, plainto_tsquery('english', :query)) AS double precision),
+                   p.created_at,
+                   p.id)
+                  < (CAST(:afterRelevance AS double precision),
+                     CAST(:afterCreatedAt AS timestamptz),
+                     CAST(:afterId AS uuid))
+            ORDER BY relevance DESC, p.created_at DESC, p.id DESC
+            LIMIT :limit
+            """, nativeQuery = true)
+    List<PostSearchHit> searchFullTextAfter(
+            @Param("query") String query,
+            @Param("afterRelevance") double afterRelevance,
+            @Param("afterCreatedAt") Instant afterCreatedAt,
+            @Param("afterId") UUID afterId,
+            @Param("limit") int limit);
+
+    /** Portable fallback used on H2 in tests; PostgreSQL uses the tsvector queries above. */
     @Query("""
             select p from Post p
-            where p.body ILIKE %:query%
-              and p.status = 'PUBLISHED'
-              and p.audience = 'PUBLIC'
-            order by p.createdAt desc
+            where p.status = :status
+              and locate(lower(:query), lower(coalesce(p.body, ''))) > 0
+            order by p.createdAt desc, p.id desc
             """)
-    Page<Post> searchPublishedPostsFallback(String query, UUID userId, Pageable pageable);
+    List<Post> searchFallbackFirst(
+            @Param("query") String query,
+            @Param("status") PostStatus status,
+            Pageable pageable);
+
+    @Query("""
+            select p from Post p
+            where p.status = :status
+              and locate(lower(:query), lower(coalesce(p.body, ''))) > 0
+              and (p.createdAt < :beforeCreatedAt
+                   or (p.createdAt = :beforeCreatedAt and p.id < :beforeId))
+            order by p.createdAt desc, p.id desc
+            """)
+    List<Post> searchFallbackAfter(
+            @Param("query") String query,
+            @Param("status") PostStatus status,
+            @Param("beforeCreatedAt") Instant beforeCreatedAt,
+            @Param("beforeId") UUID beforeId,
+            Pageable pageable);
+
+    /** Projection for ranked PostgreSQL search candidates. */
+    interface PostSearchHit {
+        UUID getId();
+
+        Instant getCreatedAt();
+
+        Double getRelevance();
+    }
 }
