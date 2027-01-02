@@ -1,6 +1,6 @@
 # Phase 1 — Infrastructure and Foundations: WBS & To-Do
 
-Source: `SocialHub_SRS.md` §15, §17 (Phase 1).
+Source: `MindConnect_SRS.md` §15, §17 (Phase 1).
 
 **Exit criteria:** all service skeletons build, and the local infrastructure starts from documented commands.
 
@@ -30,7 +30,7 @@ Source: `SocialHub_SRS.md` §15, §17 (Phase 1).
 
 - [x] 4.1 Generate Angular 22 workspace (`frontend/socialhub-web`)
 - [x] 4.2 Configure dev proxy (`/api`, `/ws`) to API Gateway
-- [x] 4.3 Create feature-based app folder structure and SocialHub app shell
+- [x] 4.3 Create feature-based app folder structure and MindConnect app shell
 - [x] 4.4 Verify production build and unit tests pass
 
 ## 5.0 Local infrastructure

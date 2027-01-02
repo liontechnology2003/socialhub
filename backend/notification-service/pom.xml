@@ -12,8 +12,8 @@
     </parent>
 
     <artifactId>notification-service</artifactId>
-    <name>SocialHub Notification Service</name>
-    <description>Notification Service for SocialHub</description>
+    <name>MindConnect Notification Service</name>
+    <description>Notification Service for MindConnect</description>
 
     <dependencies>
         <dependency>

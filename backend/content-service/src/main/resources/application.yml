@@ -47,7 +47,7 @@ management:
 info:
   app:
     name: ${spring.application.name}
-    description: SocialHub Content Service
+    description: MindConnect Content Service
 
 socialhub:
   security:

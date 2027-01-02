@@ -5,10 +5,14 @@
 }
 
 .ig-logo {
-  font-family: 'Segoe Script', 'Brush Script MT', 'Snell Roundhand', cursive;
-  font-size: 1.75rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: -0.035em;
   color: var(--ig-text);
   text-decoration: none;
   line-height: 1;
@@ -18,6 +22,14 @@
     color: var(--ig-text);
     opacity: 0.85;
   }
+}
+
+.ig-logo-mark {
+  width: 1.45em;
+  height: 1.45em;
+  flex: 0 0 auto;
+  display: block;
+  border-radius: 0.34em;
 }
 
 /* --- Authenticated shell: left sidebar + content --------------------------- */

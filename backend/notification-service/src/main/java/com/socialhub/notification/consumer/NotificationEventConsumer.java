@@ -80,7 +80,7 @@ public class NotificationEventConsumer {
         notificationService.create(
                 userId,
                 NotificationType.WELCOME,
-                "Welcome to SocialHub, " + displayName + "!",
+                "Welcome to MindConnect, " + displayName + "!",
                 "Your account is ready. Start connecting with friends and followers.",
                 null,
                 null);
@@ -95,7 +95,7 @@ public class NotificationEventConsumer {
                 recipientId,
                 NotificationType.FRIEND_REQUEST,
                 senderName + " sent you a friend request",
-                senderName + " would like to connect with you on SocialHub.",
+                senderName + " would like to connect with you on MindConnect.",
                 "USER",
                 senderId);
         log.info("Created friend request notification for user {} from {}", recipientId, senderId);

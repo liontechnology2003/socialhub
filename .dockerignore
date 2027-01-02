@@ -5,7 +5,7 @@
 .env.*
 frontend
 docs
-SocialHub_SRS.md
+MindConnect_SRS.md
 **/target
 **/node_modules
 **/.angular

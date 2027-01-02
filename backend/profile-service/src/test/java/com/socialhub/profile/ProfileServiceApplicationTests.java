@@ -58,17 +58,17 @@ class ProfileServiceApplicationTests {
         mockMvc.perform(patch("/api/v1/me/profile")
                         .with(aliceJwt)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"displayName\":\"Alice Updated\",\"bio\":\"Hello SocialHub\"}"))
+                        .content("{\"displayName\":\"Alice Updated\",\"bio\":\"Hello MindConnect\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.userId").value(alice.toString()))
                 .andExpect(jsonPath("$.displayName").value("Alice Updated"))
-                .andExpect(jsonPath("$.bio").value("Hello SocialHub"))
+                .andExpect(jsonPath("$.bio").value("Hello MindConnect"))
                 .andExpect(jsonPath("$.accountVisibility").value("PUBLIC"));
 
         mockMvc.perform(get("/api/v1/users/{userId}", alice))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.displayName").value("Alice Updated"))
-                .andExpect(jsonPath("$.bio").value("Hello SocialHub"))
+                .andExpect(jsonPath("$.bio").value("Hello MindConnect"))
                 .andExpect(jsonPath("$.accountVisibility").value("PUBLIC"))
                 .andExpect(jsonPath("$.restricted").value(false));
 
@@ -112,7 +112,7 @@ class ProfileServiceApplicationTests {
         // Owner still sees their full profile.
         mockMvc.perform(get("/api/v1/users/{userId}", alice).with(aliceJwt))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.bio").value("Hello SocialHub"))
+                .andExpect(jsonPath("$.bio").value("Hello MindConnect"))
                 .andExpect(jsonPath("$.restricted").value(false));
 
         mockMvc.perform(patch("/api/v1/me/profile")

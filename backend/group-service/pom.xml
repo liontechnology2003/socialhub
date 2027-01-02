@@ -12,8 +12,8 @@
     </parent>
 
     <artifactId>group-service</artifactId>
-    <name>SocialHub Group Service</name>
-    <description>Group Service for SocialHub</description>
+    <name>MindConnect Group Service</name>
+    <description>Group Service for MindConnect</description>
 
     <dependencies>
         <dependency>

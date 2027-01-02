@@ -12,8 +12,8 @@
     </parent>
 
     <artifactId>media-service</artifactId>
-    <name>SocialHub Media Service</name>
-    <description>Media Service for SocialHub</description>
+    <name>MindConnect Media Service</name>
+    <description>Media Service for MindConnect</description>
 
     <dependencies>
         <dependency>

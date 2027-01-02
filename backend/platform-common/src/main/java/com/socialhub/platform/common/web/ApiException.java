@@ -3,7 +3,7 @@ package com.socialhub.platform.common.web;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 
-/** Application-level error translated into the standard SocialHub error response. */
+/** Application-level error translated into the standard MindConnect error response. */
 public class ApiException extends RuntimeException {
 
     private final HttpStatus status;

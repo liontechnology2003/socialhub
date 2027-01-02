@@ -1,6 +1,6 @@
 # Phase 2 — Identity and Relationships: WBS & To-Do
 
-Source: `SocialHub_SRS.md` §5.1–5.3, §6 FR-01–FR-03, §9.2–9.4, §10.2, §11.1–11.3, §12, §17 (Phase 2).
+Source: `MindConnect_SRS.md` §5.1–5.3, §6 FR-01–FR-03, §9.2–9.4, §10.2, §11.1–11.3, §12, §17 (Phase 2).
 
 **Exit criteria:** a user can register, sign in, manage a profile and create/manage relationships with another user; JWT validation and service authorization are in place.
 
@@ -73,7 +73,7 @@ Source: `SocialHub_SRS.md` §5.1–5.3, §6 FR-01–FR-03, §9.2–9.4, §10.2, 
 - `README.md` — Phase 2 capabilities, routes, environment variables and local
   run notes; `docs/architecture/README.md`, `docs/database/README.md` updated
   with Phase 2 architecture and schemas.
-- `SocialHub_SRS.md` left untouched.
+- `MindConnect_SRS.md` left untouched.
 
 ### 7.2 Backend (`cd backend; .\mvnw.cmd -B -ntp verify`)
 

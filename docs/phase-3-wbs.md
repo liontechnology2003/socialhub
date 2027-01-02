@@ -1,6 +1,6 @@
 # Phase 3 — Media and Content: WBS & To-Do
 
-Source: `SocialHub_SRS.md` §5.3–5.4 (BR-14–BR-25), §8.7, §9.5–9.6, §10.2–10.6, §11.1–11.4, §12.4, §14.2, §17 (Phase 3).
+Source: `MindConnect_SRS.md` §5.3–5.4 (BR-14–BR-25), §8.7, §9.5–9.6, §10.2–10.6, §11.1–11.4, §12.4, §14.2, §17 (Phase 3).
 
 **Exit criteria:** Users can publish and interact with image/text posts without bypassing visibility rules.
 

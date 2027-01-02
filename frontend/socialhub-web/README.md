@@ -1,6 +1,6 @@
-# SocialHub Web
+# MindConnect Web
 
-Angular 22 single-page application for SocialHub.
+Angular 22 single-page application for MindConnect.
 
 ## Scripts
 

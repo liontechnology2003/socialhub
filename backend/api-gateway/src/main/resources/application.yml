@@ -100,7 +100,7 @@ management:
 info:
   app:
     name: ${spring.application.name}
-    description: SocialHub API Gateway
+    description: MindConnect API Gateway
 
 logging:
   structured:

@@ -12,8 +12,8 @@
     </parent>
 
     <artifactId>story-service</artifactId>
-    <name>SocialHub Story Service</name>
-    <description>Story Service for SocialHub</description>
+    <name>MindConnect Story Service</name>
+    <description>Story Service for MindConnect</description>
 
     <dependencies>
         <dependency>

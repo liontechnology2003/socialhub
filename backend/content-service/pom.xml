@@ -12,8 +12,8 @@
     </parent>
 
     <artifactId>content-service</artifactId>
-    <name>SocialHub Content Service</name>
-    <description>Content Service for SocialHub</description>
+    <name>MindConnect Content Service</name>
+    <description>Content Service for MindConnect</description>
 
     <dependencies>
         <dependency>

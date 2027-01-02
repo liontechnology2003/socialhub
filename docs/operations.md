@@ -1,6 +1,6 @@
 # Monitoring, Backup and Restore
 
-This document describes operational procedures for running SocialHub in
+This document describes operational procedures for running MindConnect in
 development and production.
 
 ## Monitoring

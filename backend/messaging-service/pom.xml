@@ -12,8 +12,8 @@
     </parent>
 
     <artifactId>messaging-service</artifactId>
-    <name>SocialHub Messaging Service</name>
-    <description>Messaging Service for SocialHub</description>
+    <name>MindConnect Messaging Service</name>
+    <description>Messaging Service for MindConnect</description>
 
     <dependencies>
         <dependency>

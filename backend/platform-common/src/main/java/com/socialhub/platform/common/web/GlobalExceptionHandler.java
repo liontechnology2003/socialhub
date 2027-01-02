@@ -17,7 +17,7 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
-/** Translates exceptions into the standard SocialHub error response. */
+/** Translates exceptions into the standard MindConnect error response. */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 

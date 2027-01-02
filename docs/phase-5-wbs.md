@@ -1,6 +1,6 @@
 # Phase 5 — Notifications and Messaging: WBS & To-Do
 
-Source: `SocialHub_SRS.md` §5.5 (BR-30–BR-31), §6 FR-07–FR-08, §9.9–9.10, §11.1–11.3, §14.2, §17 (Phase 5).
+Source: `MindConnect_SRS.md` §5.5 (BR-30–BR-31), §6 FR-07–FR-08, §9.9–9.10, §11.1–11.3, §14.2, §17 (Phase 5).
 
 **Exit criteria:** Users can exchange direct/group messages and receive
 idempotent notifications for relevant events through the API and UI.

@@ -12,8 +12,8 @@
     </parent>
 
     <artifactId>feed-service</artifactId>
-    <name>SocialHub Feed Service</name>
-    <description>Feed Service for SocialHub</description>
+    <name>MindConnect Feed Service</name>
+    <description>Feed Service for MindConnect</description>
 
     <dependencies>
         <dependency>

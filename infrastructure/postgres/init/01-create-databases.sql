@@ -1,4 +1,4 @@
--- SocialHub local development bootstrap: one database and one owning role per
+-- MindConnect local development bootstrap: one database and one owning role per
 -- service (gateway has no database). These passwords are development-only and
 -- match the defaults in backend/*/src/main/resources/application.yml.
 --

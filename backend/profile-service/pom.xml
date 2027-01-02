@@ -12,8 +12,8 @@
     </parent>
 
     <artifactId>profile-service</artifactId>
-    <name>SocialHub Profile Service</name>
-    <description>Profile Service for SocialHub</description>
+    <name>MindConnect Profile Service</name>
+    <description>Profile Service for MindConnect</description>
 
     <dependencies>
         <dependency>

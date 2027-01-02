@@ -12,8 +12,8 @@
     </parent>
 
     <artifactId>auth-service</artifactId>
-    <name>SocialHub Auth Service</name>
-    <description>Auth Service for SocialHub</description>
+    <name>MindConnect Auth Service</name>
+    <description>Auth Service for MindConnect</description>
 
     <dependencies>
         <dependency>

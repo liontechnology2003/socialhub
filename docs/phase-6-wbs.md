@@ -1,6 +1,6 @@
 # Phase 6 — Groups (Communities): WBS & To-Do
 
-Source: `SocialHub_SRS.md` §5.5 (BR-32–BR-34), §6 FR-09, §9.11, §10.2, §11.1, §17 (Phase 6).
+Source: `MindConnect_SRS.md` §5.5 (BR-32–BR-34), §6 FR-09, §9.11, §10.2, §11.1, §17 (Phase 6).
 
 **Exit criteria:** Users can create, discover and join public/private groups
 with owner/admin/member roles, and membership changes are emitted for

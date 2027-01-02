@@ -12,8 +12,8 @@
     </parent>
 
     <artifactId>social-graph-service</artifactId>
-    <name>SocialHub Social Graph Service</name>
-    <description>Social Graph Service for SocialHub</description>
+    <name>MindConnect Social Graph Service</name>
+    <description>Social Graph Service for MindConnect</description>
 
     <dependencies>
         <dependency>

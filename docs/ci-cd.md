@@ -1,4 +1,4 @@
-# SocialHub CI/CD Pipeline
+# MindConnect CI/CD Pipeline
 
 This project uses GitHub Actions for continuous integration. The pipeline runs on
 every push and pull request to `main`.

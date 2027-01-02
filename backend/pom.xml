@@ -15,8 +15,8 @@
     <artifactId>socialhub-backend</artifactId>
     <version>0.1.0-SNAPSHOT</version>
     <packaging>pom</packaging>
-    <name>SocialHub Backend</name>
-    <description>SocialHub microservices monorepo</description>
+    <name>MindConnect Backend</name>
+    <description>MindConnect microservices monorepo</description>
 
     <modules>
         <module>platform-common</module>

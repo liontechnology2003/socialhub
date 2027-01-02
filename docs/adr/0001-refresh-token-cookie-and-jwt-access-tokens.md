@@ -6,7 +6,7 @@
 
 ## Context
 
-SocialHub is a browser SPA (Angular) talking to stateless Spring Boot
+MindConnect is a browser SPA (Angular) talking to stateless Spring Boot
 microservices through the API Gateway. The SRS requires short-lived access
 tokens, refresh-token rotation, revocation on logout and token validation in
 every service. Storing long-lived credentials in `localStorage` would expose

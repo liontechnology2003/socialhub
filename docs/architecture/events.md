@@ -1,6 +1,6 @@
 # Domain Events — Producer → Consumer Matrix
 
-Source: `SocialHub_SRS.md` §11.1–11.3. Every outbox event is published to the
+Source: `MindConnect_SRS.md` §11.1–11.3. Every outbox event is published to the
 durable topic exchange `socialhub.events` with routing key = `eventType` and
 the common envelope `{ eventId, eventType, schemaVersion, producer, aggregateId,
 occurredAt, correlationId, payload }`. Publishing is at-least-once; consumers

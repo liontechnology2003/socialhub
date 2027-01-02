@@ -39,7 +39,7 @@ management:
 info:
   app:
     name: ${spring.application.name}
-    description: SocialHub Notification Service
+    description: MindConnect Notification Service
 
 socialhub:
   security:

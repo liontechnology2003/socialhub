@@ -1,6 +1,6 @@
-# SocialHub
+# MindConnect
 
-SocialHub is a hybrid social networking web application (Instagram-style following,
+MindConnect is a hybrid social networking web application (Instagram-style following,
 posts and stories plus Facebook-style friendships, groups and messaging). This
 repository contains the Angular 22 SPA, a Spring Boot 4.2 / Spring Cloud 2026
 microservices backend, and Docker Compose infrastructure.
@@ -12,7 +12,7 @@ profiles and privacy, friend requests, following, blocking, posts and media,
 chronological feed and stories, private messaging with notifications, and
 public/private groups, plus the corresponding Angular pages).
 
-- Requirements and design: [`SocialHub_SRS.md`](SocialHub_SRS.md)
+- Requirements and design: [`MindConnect_SRS.md`](MindConnect_SRS.md)
 - Work breakdowns: [`docs/phase-1-wbs.md`](docs/phase-1-wbs.md),
   [`docs/phase-2-wbs.md`](docs/phase-2-wbs.md),
   [`docs/phase-3-wbs.md`](docs/phase-3-wbs.md),
@@ -92,7 +92,7 @@ socialhub/
 ├── tests/                   integration and end-to-end test placeholders
 ├── docker-compose.yml
 ├── .env.example
-└── SocialHub_SRS.md
+└── MindConnect_SRS.md
 ```
 
 ## Quick start (local development)
@@ -248,6 +248,68 @@ Upstream URIs are overridable with `*_SERVICE_URI` environment variables (see
   (internal clients for `message_permission` and blocks; Compose sets the
   service DNS names), `MESSAGING_ALLOWED_ORIGIN_PATTERNS` (default
   `http://localhost:4200`) and `MESSAGING_MAX_MESSAGE_LENGTH` (default `2000`).
+
+## Updating the Instabox deployment
+
+The deployed instance runs on an Instabox cloud box:
+
+- Box: `instabox-box-e44ec1` (user `anass`), code at `/data/home/socialhub`
+- SSH: `ssh -p 2222 ibssh_qxoyiufbkgquugs3lntuqh3teq@ssh.instabox.sh`
+- Public URL: `https://4200-agq4d2oxtpfuy4y47csu5hndam.instabox.tech/`
+
+Update flow (run on the box, not on the local PC):
+
+```bash
+# 1. Push changes from the local PC first: git push origin main
+
+# 2. SSH into the box
+ssh -p 2222 ibssh_qxoyiufbkgquugs3lntuqh3teq@ssh.instabox.sh
+
+# 3. Pull latest code
+cd /data/home/socialhub
+git status
+git pull --ff-only origin main
+
+# 4. See which services changed
+git diff --name-only HEAD@{1} HEAD \
+  | awk -F/ '/^backend\//{print $2} /^frontend\//{print "frontend"}'
+```
+
+Rebuild only the changed services, in small batches (the box root disk is
+16 GB; building everything at once fills it):
+
+```bash
+docker compose --profile apps build content-service profile-service
+docker builder prune -af
+
+docker compose --profile apps build api-gateway media-service
+docker builder prune -af
+
+# Repeat for other changed services, then:
+docker compose --profile apps build frontend
+docker builder prune -af
+```
+
+Restart and verify:
+
+```bash
+docker compose --profile apps up -d --no-build content-service profile-service api-gateway media-service frontend
+
+docker compose --profile apps ps
+docker compose --profile apps logs --tail=50 content-service
+df -h /
+```
+
+Notes:
+
+- `.env` on the box includes the public URL in `CORS_ALLOWED_ORIGINS`
+  (`http://localhost:4200,https://4200-agq4d2oxtpfuy4y47csu5hndam.instabox.tech`),
+  so cross-origin API calls from the public URL work. Recreate `api-gateway`
+  and `messaging-service` if this value changes (`docker compose --profile apps
+  up -d --force-recreate api-gateway messaging-service`).
+- Always run `docker builder prune -af` after builds to keep disk usage down.
+- If the UI looks stale after deploying, hard-refresh the browser
+  (`Ctrl+Shift+R`).
 
 ## Documentation
 

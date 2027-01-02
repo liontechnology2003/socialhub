@@ -5,7 +5,7 @@ import { ApiErrorBody } from './api.models';
 export function apiErrorMessage(error: unknown, fallback = 'Something went wrong. Please try again.'): string {
   if (error instanceof HttpErrorResponse) {
     if (error.status === 0) {
-      return 'Unable to reach SocialHub. Check that the backend is running and try again.';
+      return 'Unable to reach MindConnect. Check that the backend is running and try again.';
     }
     const body = error.error as ApiErrorBody | string | null;
     if (typeof body === 'string' && body.trim().length > 0) {

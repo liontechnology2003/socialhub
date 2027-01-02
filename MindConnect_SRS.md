@@ -19,7 +19,7 @@ date: "18 December 2026"
 
 | Item | Value |
 |---|---|
-| Project | SocialHub |
+| Project | MindConnect |
 | Document | Software Requirements Specification (SRS) and Initial System Design |
 | Version | 1.0 |
 | Status | Draft baseline for implementation planning |
@@ -61,11 +61,11 @@ date: "18 December 2026"
 
 ## 1.1 Purpose
 
-This document specifies the functional requirements, non-functional requirements and initial system design for SocialHub. It establishes a shared baseline for implementation, testing and technical review. It is intended to be refined as detailed API contracts, database migrations, user-interface designs and operational requirements are produced.
+This document specifies the functional requirements, non-functional requirements and initial system design for MindConnect. It establishes a shared baseline for implementation, testing and technical review. It is intended to be refined as detailed API contracts, database migrations, user-interface designs and operational requirements are produced.
 
 ## 1.2 Product vision
 
-SocialHub is a web-based social network combining two common social interaction models:
+MindConnect is a web-based social network combining two common social interaction models:
 
 - An Instagram-inspired model for following accounts, publishing image-based content, viewing stories and interacting with posts.
 - A Facebook-inspired model for mutual friendships, friend requests, groups, community posts and private communication.
@@ -91,7 +91,7 @@ This document is intended for the project owner, frontend and backend developers
 
 | Term | Definition |
 |---|---|
-| Account | A user's authenticated identity on SocialHub |
+| Account | A user's authenticated identity on MindConnect |
 | Profile | Public-facing or connection-restricted information associated with an account |
 | Friend | A mutual relationship created after a friend request is accepted |
 | Follower | A user subscribed to another user's content; the relationship is directional |
@@ -191,7 +191,7 @@ The project will be considered a successful portfolio implementation when:
 
 ## 3.1 Product perspective
 
-SocialHub is a browser-based application. The Angular client communicates with backend services through an API Gateway. Business capabilities are implemented as independently deployable Spring Boot services. Each business service owns its data and exposes it through APIs and/or domain events rather than allowing other services to query its database directly.
+MindConnect is a browser-based application. The Angular client communicates with backend services through an API Gateway. Business capabilities are implemented as independently deployable Spring Boot services. Each business service owns its data and exposes it through APIs and/or domain events rather than allowing other services to query its database directly.
 
 ## 3.2 User classes
 
@@ -265,7 +265,7 @@ flowchart LR
     U[Registered User]
     M[Moderator]
     A[Platform Administrator]
-    subgraph S[SocialHub]
+    subgraph S[MindConnect]
       R([Register / Login])
       P([View Public Profile])
       MP([Manage Profile])
@@ -586,7 +586,7 @@ The following targets are initial engineering objectives for a portfolio environ
 
 ## 8.1 Architectural style
 
-SocialHub shall use a full microservices architecture. Services are organized around business capabilities and bounded contexts. Each service is independently deployable and owns its persistence. The architecture uses:
+MindConnect shall use a full microservices architecture. Services are organized around business capabilities and bounded contexts. Each service is independently deployable and owns its persistence. The architecture uses:
 
 - Synchronous REST/HTTP for operations requiring an immediate response.
 - Asynchronous RabbitMQ events for downstream reactions and read-model updates.
@@ -882,7 +882,7 @@ This catalogue is an initial contract outline. Each endpoint requires a detailed
 
 ```json
 {
-  "body": "My first post on SocialHub!",
+  "body": "My first post on MindConnect!",
   "audience": "FRIENDS",
   "mediaIds": [
     "0d79ab4a-b21a-4e29-8fc1-920dcf7dd8a1"
@@ -896,7 +896,7 @@ This catalogue is an initial contract outline. Each endpoint requires a detailed
 {
   "id": "c54d2b2d-4c3b-4c9a-bf88-0d23c5d3e8a8",
   "authorId": "bca2c5d4-779f-4b0c-b7e8-fb13f3bbd5cd",
-  "body": "My first post on SocialHub!",
+  "body": "My first post on MindConnect!",
   "audience": "FRIENDS",
   "media": [
     {

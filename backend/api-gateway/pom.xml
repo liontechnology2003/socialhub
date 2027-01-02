@@ -12,8 +12,8 @@
     </parent>
 
     <artifactId>api-gateway</artifactId>
-    <name>SocialHub API Gateway</name>
-    <description>Edge routing, CORS and correlation IDs for SocialHub</description>
+    <name>MindConnect API Gateway</name>
+    <description>Edge routing, CORS and correlation IDs for MindConnect</description>
 
     <dependencies>
         <dependency>

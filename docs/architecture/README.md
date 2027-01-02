@@ -1,7 +1,7 @@
 # Architecture
 
-Architecture notes and diagrams for SocialHub. The baseline is defined in
-`SocialHub_SRS.md` (§8 System architecture and §15 Deployment and operations).
+Architecture notes and diagrams for MindConnect. The baseline is defined in
+`MindConnect_SRS.md` (§8 System architecture and §15 Deployment and operations).
 See [`events.md`](events.md) for the domain event producer → consumer matrix
 and payload contracts.
 

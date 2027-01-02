@@ -38,7 +38,7 @@ management:
 info:
   app:
     name: ${spring.application.name}
-    description: SocialHub Story Service
+    description: MindConnect Story Service
 
 socialhub:
   security:

@@ -1,6 +1,6 @@
 # Phase 4 — Feed and Stories: WBS & To-Do
 
-Source: `SocialHub_SRS.md` §5.3–5.4 (BR-23, BR-24, BR-27–BR-29), §6 FR-05–FR-06, §9.7–9.8, §10.2, §11.1, §14.2 #11–13, §17 (Phase 4).
+Source: `MindConnect_SRS.md` §5.3–5.4 (BR-23, BR-24, BR-27–BR-29), §6 FR-05–FR-06, §9.7–9.8, §10.2, §11.1, §14.2 #11–13, §17 (Phase 4).
 
 **Exit criteria:** Eligible users receive a stable chronological feed and can publish/view stories with correct expiry.
 

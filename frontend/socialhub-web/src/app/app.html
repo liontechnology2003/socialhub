@@ -3,7 +3,10 @@
 @if (auth.isAuthenticated()) {
   <div class="ig-shell">
     <aside class="ig-sidebar" aria-label="Primary navigation">
-      <a class="ig-logo brand" routerLink="/" aria-label="SocialHub home">SocialHub</a>
+      <a class="ig-logo brand" routerLink="/" aria-label="MindConnect home">
+        <img class="ig-logo-mark" src="mindconnect-mark.svg" alt="" width="32" height="32" />
+        <span class="ig-logo-text">MindConnect</span>
+      </a>
 
       <nav class="ig-nav">
         <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
@@ -117,7 +120,10 @@
 } @else {
   <div class="ig-guest-shell">
     <header class="ig-guest-header">
-      <a class="ig-logo brand" routerLink="/" aria-label="SocialHub home">SocialHub</a>
+      <a class="ig-logo brand" routerLink="/" aria-label="MindConnect home">
+        <img class="ig-logo-mark" src="mindconnect-mark.svg" alt="" width="32" height="32" />
+        <span class="ig-logo-text">MindConnect</span>
+      </a>
       <nav class="ig-guest-actions">
         <a class="btn btn-primary btn-sm" routerLink="/login">Sign in</a>
         <a class="btn btn-secondary btn-sm" routerLink="/register">Create account</a>
@@ -127,7 +133,7 @@
       <router-outlet />
     </main>
     <footer class="ig-guest-footer">
-      <span>SocialHub · Private-by-design social networking</span>
+      <span>MindConnect · Private-by-design social networking</span>
       <a routerLink="/profile/privacy">Privacy controls</a>
     </footer>
   </div>

@@ -12,7 +12,7 @@
     </parent>
 
     <artifactId>platform-common</artifactId>
-    <name>SocialHub Platform Common</name>
+    <name>MindConnect Platform Common</name>
     <description>Shared platform building blocks (correlation IDs, errors, security, outbox)</description>
 
     <dependencies>
