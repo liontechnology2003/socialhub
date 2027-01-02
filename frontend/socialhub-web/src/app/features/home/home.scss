@@ -469,6 +469,15 @@
   font-size: 0.6875rem;
   line-height: 1.6;
   text-transform: uppercase;
+
+  a {
+    color: #c7c7c7;
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
 }
 
 /* --- Story viewer modal ----------------------------------------------------- */

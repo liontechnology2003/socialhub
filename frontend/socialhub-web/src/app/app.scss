@@ -249,12 +249,47 @@
 
 .ig-guest-footer {
   display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 1rem;
+  border-top: 1px solid var(--ig-border);
+  color: var(--ig-text-muted);
+  font-size: 0.75rem;
+
+  a {
+    color: var(--ig-text-muted);
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
+
+.ig-guest-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 0.5rem;
+  color: var(--ig-text-muted);
+  font-size: 0.7rem;
+
+  a {
+    color: var(--ig-text-muted);
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
+
+.ig-guest-footer-meta {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 0.5rem 1rem;
-  padding: 1rem;
-  border-top: 1px solid var(--ig-border);
   color: var(--ig-text-muted);
   font-size: 0.75rem;
 

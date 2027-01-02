@@ -133,8 +133,13 @@
       <router-outlet />
     </main>
     <footer class="ig-guest-footer">
-      <span>MindConnect · Private-by-design social networking</span>
-      <a routerLink="/profile/privacy">Privacy controls</a>
+      <div class="ig-guest-footer-links">
+        <a routerLink="/about">About</a> · <a routerLink="/help">Help</a> · <a routerLink="/press">Press</a> · <a routerLink="/api">API</a> · <a routerLink="/jobs">Jobs</a> · <a routerLink="/privacy">Privacy</a> · <a routerLink="/terms">Terms</a>
+      </div>
+      <div class="ig-guest-footer-meta">
+        <span>MindConnect · Private-by-design social networking</span>
+        <a routerLink="/profile/privacy">Privacy controls</a>
+      </div>
     </footer>
   </div>
 }

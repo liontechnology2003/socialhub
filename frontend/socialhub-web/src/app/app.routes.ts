@@ -99,6 +99,41 @@ export const routes: Routes = [
     loadComponent: () => import('./features/search/search').then((module) => module.SearchPage),
   },
   {
+    path: 'about',
+    title: 'About · MindConnect',
+    loadComponent: () => import('./features/info/info').then((module) => module.InfoPage),
+  },
+  {
+    path: 'help',
+    title: 'Help · MindConnect',
+    loadComponent: () => import('./features/info/info').then((module) => module.InfoPage),
+  },
+  {
+    path: 'press',
+    title: 'Press · MindConnect',
+    loadComponent: () => import('./features/info/info').then((module) => module.InfoPage),
+  },
+  {
+    path: 'api',
+    title: 'API · MindConnect',
+    loadComponent: () => import('./features/info/info').then((module) => module.InfoPage),
+  },
+  {
+    path: 'jobs',
+    title: 'Jobs · MindConnect',
+    loadComponent: () => import('./features/info/info').then((module) => module.InfoPage),
+  },
+  {
+    path: 'privacy',
+    title: 'Privacy Policy · MindConnect',
+    loadComponent: () => import('./features/info/info').then((module) => module.InfoPage),
+  },
+  {
+    path: 'terms',
+    title: 'Terms of Service · MindConnect',
+    loadComponent: () => import('./features/info/info').then((module) => module.InfoPage),
+  },
+  {
     path: '**',
     redirectTo: '',
   },
